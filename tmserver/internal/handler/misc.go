@@ -159,6 +159,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.survivorExchange(w, s, e)
 		return
 	}
+
+	if isNewbieHelperNPC(npc) {
+		d.newbieHelperBuff(w, s, e, npc)
+		return
+	}
+
 	// TREINADORNEWBIE1..4 (_MSG_Quest.cpp:82-101): routed by the template's
 	// MOB.Merchant before the Coveiro, whose CurrentScore.Merchant 100 /
 	// EF_GRADE0 0 Treinador1 also has (issue #395).
