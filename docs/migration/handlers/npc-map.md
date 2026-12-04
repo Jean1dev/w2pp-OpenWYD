@@ -37,7 +37,7 @@ O **`Merchant`** do NPC decide o que o clique manda:
 | 24 | 1 | Alquimista_Odin | CombineItem (Odin) | ✅ combine |
 | 26 | 2 | (Kingdom) | _MSG_Quest (KINGDOM) | ❌ |
 | 30 | 2 | Leaky_Zakum | _MSG_Quest (ZAKUM info) | ❌ |
-| 31 | 2 | Mestre_Haby | _MSG_Quest (MESTREHAB) | ❌ mestre de skill |
+| 31 | 2 | Mestre_Haby | _MSG_Quest (MESTREHAB) | ✅ redistribui até 100 pts por atributo (30 safiras ou Retorno da Habilidade 3336) — `handler/mestrehab.go` |
 | 32 | 36 | Feiticeira, Wizard, Talos_Statue | _MSG_Quest | ❌ |
 | 36 | 5 | GoldDragon, Teleport_Kefra | _MSG_Quest (TREINADORNEWBIE1/teleporte) | ❌ |
 | 48 | 1 | Dragao_teste | _MSG_Quest | ❌ teste |

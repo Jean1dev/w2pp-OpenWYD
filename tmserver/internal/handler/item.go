@@ -1605,8 +1605,11 @@ func (d *Dispatcher) buildCelestialSnapshot(e *world.Entity, src int) {
 	e.BaseAC, e.BaseDamage = 230, 0
 	e.BaseMaxHP, e.BaseMaxMP = b[4], b[5]
 	e.HP, e.MaxHP, e.MP, e.MaxMP = b[4], b[4], b[5], b[5]
-	e.ScoreBonus, e.SkillBonus, e.SpecialBonus = 0, 0, 855
+	e.ScoreBonus, e.SpecialBonus = 0, 855
 	e.LearnedSkill, e.SecLearnedSkill = 1<<30, 0
+	// The legacy leaves SkillBonus alone here and re-derives it at the next
+	// login; deriving it now keeps the saved snapshot at the Celestial 1500.
+	d.deriveSkillBonus(e)
 	e.SkillBar = [4]uint8{}
 	e.CelLv40, e.CelLv90, e.CelCircle = 0, 0, 0
 	body := int16(3500)

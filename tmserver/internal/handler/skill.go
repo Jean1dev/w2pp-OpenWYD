@@ -16,10 +16,9 @@ const eighthSkillCoin = 50_000_000
 // +9 once the Pílula do Poder Mágico was taken — QuestInfo.Mortal.PilulaOrc,
 // Basedef.cpp:865-868, issue #404) minus the SkillPoint cost of every learned
 // class skill (bits 0-23; the Sephira bits 24-31 are book-taught and cost
-// nothing).
-//
-// UNVERIFIED: the ARCH (+112) / Celestial (+1500) tier adders are not modeled
-// yet (tiers wait on the celestial plan).
+// nothing). The tier adders are Basedef.cpp:854-858: ARCH +112, and +1500
+// for every tier that is neither ARCH nor MORTAL (the Celestial tiers) — without
+// them a fresh Celestial (Level 0) read 0 skill points (issue #433).
 // A negative rest clamps to 0 (the legacy would wrap an unsigned field).
 func (d *Dispatcher) deriveSkillBonus(e *world.Entity) {
 	if d.spells == nil {
@@ -27,6 +26,13 @@ func (d *Dispatcher) deriveSkillBonus(e *world.Entity) {
 		return
 	}
 	per := int(e.Level) * 3
+	switch e.ClassMaster {
+	case classMasterArch:
+		per += 112
+	case classMasterMortal, 0: // 0 = pre-persistence rows, treated as Mortal
+	default:
+		per += 1500
+	}
 	if mod := int(e.Level) - 199; mod > 0 {
 		per += mod
 	}
@@ -144,8 +150,11 @@ func (d *Dispatcher) applySpecialBonus(w *world.World, s *world.Session, e *worl
 		(detail == 3 && e.LearnedSkill&(1<<23) != 0) {
 		maxSpecial = 255
 	}
-	// UNVERIFIED: the Celestial tier adds 3*400 to maxSpecialLevel — tiers are
-	// not modeled yet (celestial-system-plan.md).
+	// The Celestial tiers start back at Level 0, so without this adder the
+	// level cap stopped them after one point (issue #433).
+	if isCelestialTier(e.ClassMaster) {
+		maxSpecialLevel += 3 * 400
+	}
 	if int(e.BaseSpecial[detail]) >= maxSpecialLevel>>1 || e.BaseSpecial[detail] >= maxSpecial {
 		d.notify(w, s, NoticeMaxPoint)
 		return

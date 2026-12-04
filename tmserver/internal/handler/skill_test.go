@@ -382,6 +382,74 @@ func TestDeriveSkillBonus(t *testing.T) {
 	}
 }
 
+// TestDeriveSkillBonusTiers pins the BASE_GetBonusSkillPoint tier adders
+// (Basedef.cpp:854-858): a fresh Celestial at Level 0 had 0 points (#433).
+func TestDeriveSkillBonusTiers(t *testing.T) {
+	d := New(Config{Spells: testSpells()})
+	tests := []struct {
+		name        string
+		classMaster uint8
+		level       int32
+		learned     int32
+		want        uint16
+	}{
+		{"mortal", classMasterMortal, 10, 0, 30},
+		{"arch", classMasterArch, 10, 0, 30 + 112},
+		{"fresh celestial", classMasterCelestial, 0, 1 << 30, 1500},
+		{"celestial one skill", classMasterCelestial, 10, 1 << 0, 30 + 1500 - 3},
+		{"celestial cs", classMasterCelestialCS, 0, 0, 1500},
+		{"sub-celestial", classMasterSCelestial, 0, 0, 1500},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &world.Entity{ClassMaster: tt.classMaster, Level: tt.level, LearnedSkill: tt.learned}
+			d.deriveSkillBonus(e)
+			if e.SkillBonus != tt.want {
+				t.Errorf("SkillBonus = %d, want %d", e.SkillBonus, tt.want)
+			}
+		})
+	}
+
+	e := world.Entity{ClassMaster: classMasterArch, Level: 400, MortalLevel: 99}
+	d.buildCelestialSnapshot(&e, 0)
+	if e.SkillBonus != 1500 {
+		t.Errorf("Celestial snapshot SkillBonus = %d, want 1500", e.SkillBonus)
+	}
+}
+
+// TestApplySpecialBonusCelestialCap pins the Celestial +3*400 to the mastery
+// level cap (_MSG_ApplyBonus.cpp, BonusType 1): a Level 0 Celestial stopped
+// after one point (#433), a Level 0 Mortal still does.
+func TestApplySpecialBonusCelestialCap(t *testing.T) {
+	addr, d, w, _ := startKefraServer(t, perzenDB(0))
+	c := enterWorld(t, addr)
+	defer c.Close()
+	tests := []struct {
+		name        string
+		classMaster uint8
+		special     int16
+		want        int16
+	}{
+		{"mortal level 0 capped at 1", classMasterMortal, 1, 1},
+		{"celestial level 0 past 1", classMasterCelestial, 1, 2},
+		{"celestial-cs level 0 past 1", classMasterCelestialCS, 50, 51},
+		{"celestial stops at 200", classMasterCelestial, 200, 200},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runInLoop(t, w, func() {
+				s, e := w.SessionByName("Hero")
+				e.ClassMaster, e.Level, e.SpecialBonus = tt.classMaster, 0, 820
+				e.BaseSpecial[1] = tt.special
+				d.applySpecialBonus(w, s, e, 1)
+				if e.BaseSpecial[1] != tt.want {
+					t.Errorf("BaseSpecial[1] = %d, want %d", e.BaseSpecial[1], tt.want)
+				}
+			})
+		})
+	}
+}
+
 func TestLearnedSkillBitModulo24(t *testing.T) {
 	cases := []struct {
 		skill int
