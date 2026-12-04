@@ -20,6 +20,17 @@ const eighthSkillCoin = 50_000_000
 // for every tier that is neither ARCH nor MORTAL (the Celestial tiers) — without
 // them a fresh Celestial (Level 0) read 0 skill points (issue #433).
 // A negative rest clamps to 0 (the legacy would wrap an unsigned field).
+// celestialSkillBonus is the Celestial-tier skill point adder of
+// BASE_GetBonusSkillPoint (Basedef.cpp:857-858) and the flat budget the learn
+// gate uses for those tiers (_MSG_ApplyBonus.cpp:146-147).
+const celestialSkillBonus = 1500
+
+// isMortalOrArch reports whether the tier keeps the item level requirement on
+// skill learning (_MSG_ApplyBonus.cpp:192). 0 is a pre-persistence row, Mortal.
+func isMortalOrArch(classMaster uint8) bool {
+	return classMaster == classMasterMortal || classMaster == classMasterArch || classMaster == 0
+}
+
 func (d *Dispatcher) deriveSkillBonus(e *world.Entity) {
 	if d.spells == nil {
 		e.SkillBonus = 0
@@ -31,7 +42,7 @@ func (d *Dispatcher) deriveSkillBonus(e *world.Entity) {
 		per += 112
 	case classMasterMortal, 0: // 0 = pre-persistence rows, treated as Mortal
 	default:
-		per += 1500
+		per += celestialSkillBonus
 	}
 	if mod := int(e.Level) - 199; mod > 0 {
 		per += mod
@@ -75,7 +86,13 @@ func (d *Dispatcher) learnSkill(w *world.World, s *world.Session, e *world.Entit
 	if !ok {
 		return
 	}
-	if sp.SkillPoint > int(e.SkillBonus) {
+	// The Celestial tiers check the cost against a flat 1500 instead of the
+	// live SkillBonus (_MSG_ApplyBonus.cpp:144-147).
+	mySkillBonus := int(e.SkillBonus)
+	if isCelestialTier(e.ClassMaster) {
+		mySkillBonus = celestialSkillBonus
+	}
+	if sp.SkillPoint > mySkillBonus {
 		d.notify(w, s, NoticeNotEnoughSkillPoint)
 		return
 	}
@@ -106,11 +123,17 @@ func (d *Dispatcher) learnSkill(w *world.World, s *world.Session, e *world.Entit
 		d.notify(w, s, NoticeAlreadyLearned)
 		return
 	}
-	// Learn requirements live in g_pItemList[5000+idx] (all zero in this fork's
-	// ItemList.csv, but the gate is kept): level, and per-tree mastery vs the
-	// live Special[1..3].
+	// Learn requirements live in g_pItemList[5000+idx] (ItemList.csv: level,
+	// then per-tree mastery vs the live Special[1..3]). The level requirement
+	// only applies to MORTAL and ARCH: every other tier restarts at Level 0, so
+	// the legacy zeroes it there (_MSG_ApplyBonus.cpp:192) — without that a
+	// fresh Celestial could not relearn any skill with a level requirement.
 	if req, ok := d.itemReqs[detail]; ok {
-		if e.Level < int32(req.Lvl) {
+		reqLvl := int32(req.Lvl)
+		if !isMortalOrArch(e.ClassMaster) {
+			reqLvl = 0
+		}
+		if e.Level < reqLvl {
 			d.notify(w, s, NoticeReqNotMet)
 			return
 		}
@@ -123,7 +146,14 @@ func (d *Dispatcher) learnSkill(w *world.World, s *world.Session, e *world.Entit
 		e.Coin -= eighthSkillCoin
 	}
 	e.LearnedSkill |= 1 << skillpos
-	e.SkillBonus -= uint16(sp.SkillPoint)
+	// The legacy subtracts unconditionally; with the Celestial 1500 gate the
+	// cost can exceed the live points, so clamp instead of wrapping the uint16
+	// (login re-derives it anyway).
+	if int(e.SkillBonus) >= sp.SkillPoint {
+		e.SkillBonus -= uint16(sp.SkillPoint)
+	} else {
+		e.SkillBonus = 0
+	}
 	d.refreshScore(e)
 	d.sendScore(w, s, e)
 	d.sendEtc(w, s, e)
