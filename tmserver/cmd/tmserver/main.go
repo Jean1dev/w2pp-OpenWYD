@@ -120,6 +120,11 @@ func run(logger *slog.Logger) error {
 	// (×0.425 from Kefra/newbie included) against the ~11.7k needed; dropping
 	// those reducers gives ~2.35×, and 6 closes the rest with headroom.
 	trainingFieldExp := flag.Int("training-field-exp", envInt("W2PP_TRAINING_FIELD_EXP", 6), "EXP multiplier for training-grounds kills (AttributeMap 0x80 generators) by mortals below stored level 35; replaces the global event modifiers there. 0 = legacy reward")
+	// Celestial EXP balancing (wyd-automation-tests#17, after #437/#442): the real
+	// g_pNextLevel_2 curve plus GetExpApply rating celestials at MAX_LEVEL left a
+	// fresh Celestial at ~8,000 level-399 kills per level and 0 EXP below ~203.
+	celestialExp := flag.Int("celestial-exp", envInt("W2PP_CELESTIAL_EXP", 10), "EXP multiplier for kill EXP (solo, Water, Nightmare) received by CELESTIAL/CELESTIALCS/SCELESTIAL characters; Mortal/Arch unaffected. 0 or 1 = legacy reward")
+	celestialExpFloor := flag.Int("celestial-exp-floor", envInt("W2PP_CELESTIAL_EXP_FLOOR", 10), "minimum kill EXP for celestial tiers, as a percent of what the kill would pay without the GetExpApply level-gap penalty (then multiplied by -celestial-exp); the Lv39/Lv89 quest gates still give 0. 0 = legacy (low-level mobs give 0)")
 	logSends := flag.Bool("log-sends", envBool("W2PP_LOG_SENDS", false), "log every S→C frame (conn/type/id/len) — client-freeze diagnostics (investigacao-freeze-cliente.md); high volume, enable only while reproducing an incident")
 	// Cast-buff duration tuning (issue #229). The legacy formula is
 	// (AffectTime+1)*(100+Special)/100 ticks of 8s, which puts an endgame character
@@ -303,13 +308,17 @@ func run(logger *slog.Logger) error {
 	if eventSeed == 0 {
 		eventSeed = 1
 	}
+	expEvents := level.ExpEvents{
+		DoubleMode: *doubleExp, NewbieEvent: *newbieEvent, KefraLive: *kefraLive,
+		CelestialExpMult: int64(*celestialExp), CelestialExpFloorPct: int64(*celestialExpFloor),
+	}
 	dispatch := handler.New(handler.Config{
 		MaxNightmare:          *maxNightmare,
 		KefraEntriesPerScroll: *kefraEntriesPerScroll,
 		Log:                   logger, ClientVersion: int32(*clientVersion), BaseMobs: baseMobs, SummonMobs: summonMobs, VineMob: vineMob, ItemPrices: itemPrices, ItemEffects: itemEffects, ItemReqs: itemReqs,
 		ItemVolatiles: itemVolatiles, ItemPos: itemPos, ItemUnique: itemUnique, ItemGrades: itemGrades, ItemExtra: itemExtra, Spells: spells, Heights: heights, Attrs: attrs,
 		SancRate:         sancRate,
-		ExpEvents:        level.ExpEvents{DoubleMode: *doubleExp, NewbieEvent: *newbieEvent, KefraLive: *kefraLive},
+		ExpEvents:        expEvents,
 		TrainingFieldExp: int64(*trainingFieldExp),
 		CombineFamilies:  combineFamilies,
 		OdinCatalog:      odinCatalog,

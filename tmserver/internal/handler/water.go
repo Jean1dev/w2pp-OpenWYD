@@ -296,7 +296,7 @@ func (d *Dispatcher) grantWaterExp(w *world.World, killer, mob *world.Entity) bo
 	}
 	// Each water branch overwrites isExp per recipient. The cap eMob and
 	// bonus remain the killer's: there is no division by party size here.
-	capExp := level.WaterExpKillerCap(mob.Exp, killer.Level, mob.Level, killer.ClassMaster)
+	capExp := level.WaterExpKillerCap(mob.Exp, killer.Level, mob.Level, killer.ClassMaster, d.expEvents)
 	for _, member := range waterParty(w, leader) {
 		e := w.Entity(member.Conn)
 		memberTier, inside := waterExpTier(e.X, e.Y)
