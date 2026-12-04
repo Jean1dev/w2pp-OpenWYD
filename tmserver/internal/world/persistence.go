@@ -307,6 +307,15 @@ type KingdomCapeQuote struct {
 	AkeloniaCost  int
 }
 
+// KingdomCapeGuild is the guild a kingdom-cape purchase rewrites: the buyer's
+// guild when they lead it (GuildLevel 9), which takes the kingdom as its Clan
+// and, on the Celestial branch only, has its Fame zeroed
+// (_MSG_Quest.cpp:954-971,1098-1114). A zero ID leaves every guild untouched.
+type KingdomCapeGuild struct {
+	ID        uint16
+	ResetFame bool
+}
+
 // GuildRecord is the tmServer-facing guild registry row. ID is the legacy
 // ushort stored on Entity.Guild.
 type GuildRecord struct {
@@ -370,7 +379,7 @@ type Persistence interface {
 	SaveKefraState(ctx context.Context, state KefraState) error
 	SaveOnShutdown(ctx context.Context, save CharacterSave) error
 	QuoteKingdomCape(ctx context.Context) (KingdomCapeQuote, error)
-	PurchaseKingdomCape(ctx context.Context, expectedRevision int64, kingdom uint8, save CharacterSave) (KingdomCapeQuote, bool, error)
+	PurchaseKingdomCape(ctx context.Context, expectedRevision int64, kingdom uint8, guild KingdomCapeGuild, save CharacterSave) (KingdomCapeQuote, bool, error)
 	AccountLogin(ctx context.Context, name, password string) (LoginOutcome, error)
 	ListCharacters(ctx context.Context, accountID int64) ([]CharSummary, error)
 	CreateCharacter(ctx context.Context, accountID int64, slot int, name string, class int) (bool, error)
@@ -432,7 +441,7 @@ func (NopPersistence) QuoteKingdomCape(context.Context) (KingdomCapeQuote, error
 }
 
 // PurchaseKingdomCape cannot provide an atomic purchase without a backend.
-func (NopPersistence) PurchaseKingdomCape(context.Context, int64, uint8, CharacterSave) (KingdomCapeQuote, bool, error) {
+func (NopPersistence) PurchaseKingdomCape(context.Context, int64, uint8, KingdomCapeGuild, CharacterSave) (KingdomCapeQuote, bool, error) {
 	return KingdomCapeQuote{}, false, errNoPersistence
 }
 

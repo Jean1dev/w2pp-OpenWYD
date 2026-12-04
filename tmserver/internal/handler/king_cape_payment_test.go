@@ -2,6 +2,8 @@ package handler
 
 import (
 	"context"
+	"log/slog"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -15,24 +17,39 @@ type kingPurchaseDB struct {
 	*fakeDB
 	quote     world.KingdomCapeQuote
 	purchases atomic.Int32
+
+	mu    sync.Mutex
+	guild world.KingdomCapeGuild // last purchase's guild side effect
 }
 
 func (db *kingPurchaseDB) QuoteKingdomCape(context.Context) (world.KingdomCapeQuote, error) {
 	return db.quote, nil
 }
 
-func (db *kingPurchaseDB) PurchaseKingdomCape(context.Context, int64, uint8, world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
+func (db *kingPurchaseDB) PurchaseKingdomCape(_ context.Context, _ int64, _ uint8, guild world.KingdomCapeGuild, _ world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
 	db.purchases.Add(1)
+	db.mu.Lock()
+	db.guild = guild
+	db.mu.Unlock()
 	return db.quote, true, nil
+}
+
+func (db *kingPurchaseDB) lastGuild() world.KingdomCapeGuild {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return db.guild
 }
 
 type kingCapeCase struct {
 	name        string
 	classMaster uint8
 	level       int
+	guild       uint16
+	guildLevel  uint8
 	cape        int16
 	emblem      bool
 	carry       map[int]int16
+	wantGuild   world.KingdomCapeGuild
 	wantCape    int16
 	wantEmblem  bool
 	wantCarry   map[int]int16
@@ -43,6 +60,11 @@ type kingCapeCase struct {
 // runKingCapeCase talks to Rei_Harabard (Hekalotia, price 4) with confirm 1
 // and returns the save written at logout.
 func runKingCapeCase(t *testing.T, tc kingCapeCase) (world.CharacterSave, []string, int32) {
+	save, texts, db := runKingCapeCaseDB(t, tc)
+	return save, texts, db.purchases.Load()
+}
+
+func runKingCapeCaseDB(t *testing.T, tc kingCapeCase) (world.CharacterSave, []string, *kingPurchaseDB) {
 	t.Helper()
 	st := baseMortalState(tc.level)
 	if tc.classMaster != 0 {
@@ -51,6 +73,7 @@ func runKingCapeCase(t *testing.T, tc kingCapeCase) (world.CharacterSave, []stri
 	if tc.cape != 0 {
 		st.Equip[capeEquipSlot] = world.Item{Index: tc.cape}
 	}
+	st.GuildID, st.GuildLevel = tc.guild, tc.guildLevel
 	if tc.emblem {
 		st.Equip[kingdomEmblemEquipSlot] = world.Item{Index: kingdomEmblemItem}
 	}
@@ -91,7 +114,7 @@ func runKingCapeCase(t *testing.T, tc kingCapeCase) (world.CharacterSave, []stri
 	if n == 0 {
 		t.Fatal("no save at logout")
 	}
-	return save, texts, db.purchases.Load()
+	return save, texts, db
 }
 
 func checkKingCapeCase(t *testing.T, tc kingCapeCase, save world.CharacterSave, texts []string, purchases int32) {
@@ -216,6 +239,101 @@ func TestKingCapeSapphirePayment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			save, texts, purchases := runKingCapeCase(t, tc)
 			checkKingCapeCase(t, tc, save, texts, purchases)
+		})
+	}
+}
+
+// TestKingCapeLeaderGuild covers issue #449: a guild leader's purchase also
+// sends the guild to dbServer to take the kingdom as its Clan; the Celestial
+// branch zeroes its Fame (_MSG_Quest.cpp:954-971), the Mortal branch, paid in
+// sapphires or with the Emblema_do_Reino, keeps it (_MSG_Quest.cpp:1098-1114).
+// Members and guildless buyers leave every guild untouched.
+func TestKingCapeLeaderGuild(t *testing.T) {
+	sapphires := map[int]int16{0: sapphireUnit10}
+	tests := []kingCapeCase{
+		{
+			name: "mortal leader paying sapphires", level: 219, guild: 42, guildLevel: guildLeaderLevel,
+			carry: sapphires, wantCape: 545, wantBuy: true,
+			wantGuild: world.KingdomCapeGuild{ID: 42},
+		},
+		{
+			name: "mortal leader with the emblem", level: 219, guild: 42, guildLevel: guildLeaderLevel, emblem: true,
+			wantCape: 545, wantBuy: true,
+			wantGuild: world.KingdomCapeGuild{ID: 42},
+		},
+		{
+			name: "celestial leader resets the fame", classMaster: classMasterCelestial, level: 10, cape: 3199,
+			guild: 42, guildLevel: guildLeaderLevel, carry: sapphires, wantCape: 3197, wantBuy: true,
+			wantGuild: world.KingdomCapeGuild{ID: 42, ResetFame: true},
+		},
+		{
+			name: "plain member leaves the guild", level: 219, guild: 42, guildLevel: 1,
+			carry: sapphires, wantCape: 545, wantBuy: true,
+		},
+		{
+			name: "no guild", level: 219, carry: sapphires, wantCape: 545, wantBuy: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			save, texts, db := runKingCapeCaseDB(t, tc)
+			checkKingCapeCase(t, tc, save, texts, db.purchases.Load())
+			if got := db.lastGuild(); got != tc.wantGuild {
+				t.Errorf("purchase guild = %+v, want %+v", got, tc.wantGuild)
+			}
+		})
+	}
+}
+
+// TestApplyKingCapeGuild covers the world-cache half of issue #449: the
+// committed leader guild takes the kingdom as Clan and, on the Celestial
+// branch, Fame 0; any other purchase leaves the cache alone.
+func TestApplyKingCapeGuild(t *testing.T) {
+	tests := []struct {
+		name  string
+		guild world.KingdomCapeGuild
+		want  world.GuildInfo
+	}{
+		{"celestial leader", world.KingdomCapeGuild{ID: 42, ResetFame: true}, world.GuildInfo{Name: "Lobos", Clan: clanAkelonia}},
+		{"mortal leader", world.KingdomCapeGuild{ID: 42}, world.GuildInfo{Name: "Lobos", Clan: clanAkelonia, Fame: 500}},
+		{"not a leader", world.KingdomCapeGuild{}, world.GuildInfo{Name: "Lobos", Clan: clanHekalotia, Fame: 500}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w := world.New(world.Config{GridDim: 16}, slog.New(slog.DiscardHandler), nil, nil)
+			w.SetGuildName(42, "Lobos")
+			w.SetGuildClan(42, clanHekalotia)
+			w.SetGuildFame(42, 500)
+			applyKingCapeGuild(w, tc.guild, clanAkelonia)
+			if got, _ := w.GuildInfo(42); got != tc.want {
+				t.Fatalf("guild 42 = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestKingCapeGuildSelection pins the leader rule (Guild != 0 && GuildLevel
+// == 9) and the Celestial-only Fame reset.
+func TestKingCapeGuildSelection(t *testing.T) {
+	tests := []struct {
+		name        string
+		guild       uint16
+		level       uint8
+		classMaster uint8
+		want        world.KingdomCapeGuild
+	}{
+		{"mortal leader", 42, guildLeaderLevel, classMasterMortal, world.KingdomCapeGuild{ID: 42}},
+		{"celestial leader", 42, guildLeaderLevel, classMasterCelestial, world.KingdomCapeGuild{ID: 42, ResetFame: true}},
+		{"sub-celestial leader", 42, guildLeaderLevel, classMasterSCelestial, world.KingdomCapeGuild{ID: 42, ResetFame: true}},
+		{"member", 42, 1, classMasterCelestial, world.KingdomCapeGuild{}},
+		{"no guild", 0, guildLeaderLevel, classMasterMortal, world.KingdomCapeGuild{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &world.Entity{Guild: tc.guild, GuildLevel: tc.level, ClassMaster: tc.classMaster}
+			if got := kingCapeGuild(e); got != tc.want {
+				t.Fatalf("kingCapeGuild = %+v, want %+v", got, tc.want)
+			}
 		})
 	}
 }

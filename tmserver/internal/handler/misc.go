@@ -468,10 +468,11 @@ func (d *Dispatcher) kingCapePurchase(w *world.World, s *world.Session, e *world
 	// the new mantle on the next score pass (Basedef.cpp:3222-3247), which the
 	// Go score refresh does not model, so it is applied with the purchase.
 	staged.Clan = kingClanFromCape(staged.Clan, target.Index)
+	guild := kingCapeGuild(e)
 	save := w.CharacterSaveFor(s, &staged)
 	p := w.Persistence()
 	w.Go(s, func() func(*world.World, *world.Session) {
-		_, committed, purchaseErr := p.PurchaseKingdomCape(context.Background(), revision, kingdom, save)
+		_, committed, purchaseErr := p.PurchaseKingdomCape(context.Background(), revision, kingdom, guild, save)
 		return func(w *world.World, s *world.Session) {
 			if purchaseErr != nil || !committed {
 				d.notify(w, s, NoticeReqNotMet)
@@ -486,10 +487,36 @@ func (d *Dispatcher) kingCapePurchase(w *world.World, s *world.Session, e *world
 			}
 			d.sendSlot(w, s, world.ItemPlaceEquip, capeEquipSlot, e.Equip[capeEquipSlot])
 			d.sendNPCChatText(w, s, npcID, kingBlessing(kingdom))
+			applyKingCapeGuild(w, guild, kingdom)
 			d.refreshScore(e)
 			d.sendScore(w, s, e)
 		}
 	})
+}
+
+// kingCapeGuild picks the guild the purchase rewrites: only a guild leader's
+// (Guild != 0 && GuildLevel == 9), and only the Celestial branch also zeroes
+// its Fame (_MSG_Quest.cpp:954-971); the Mortal/Arch branch, sapphires or
+// Emblema_do_Reino alike, writes the Clan alone (_MSG_Quest.cpp:1098-1114).
+func kingCapeGuild(e *world.Entity) world.KingdomCapeGuild {
+	if e.Guild == 0 || e.GuildLevel != guildLeaderLevel {
+		return world.KingdomCapeGuild{}
+	}
+	return world.KingdomCapeGuild{ID: e.Guild, ResetFame: isCelestialMaster(e.ClassMaster)}
+}
+
+// applyKingCapeGuild mirrors the committed guild row into the world's guild
+// cache, the Go stand-in for the GuildInfo[Guild] write the legacy relays to
+// the DBServer with MSG_GuildInfo (_MSG_Quest.cpp:956-970). The client gets no
+// packet for it in the legacy either. Loop-only.
+func applyKingCapeGuild(w *world.World, guild world.KingdomCapeGuild, kingdom uint8) {
+	if guild.ID == 0 {
+		return
+	}
+	w.SetGuildClan(guild.ID, kingdom)
+	if guild.ResetFame {
+		w.SetGuildFame(guild.ID, 0)
+	}
 }
 
 // Legacy texts (Language.txt, Windows-1252); the quote keeps the Go wording.

@@ -216,8 +216,11 @@ func (c *Client) QuoteKingdomCape(ctx context.Context) (world.KingdomCapeQuote, 
 }
 
 // PurchaseKingdomCape commits a staged payment and cape at an expected revision.
-func (c *Client) PurchaseKingdomCape(ctx context.Context, expectedRevision int64, kingdom uint8, save world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
-	resp, err := c.api.PurchaseKingdomCape(ctx, &dbv1.PurchaseKingdomCapeRequest{AccountId: save.AccountID, ExpectedRevision: expectedRevision, Kingdom: int32(kingdom), Character: characterSaveToProto(save)})
+func (c *Client) PurchaseKingdomCape(ctx context.Context, expectedRevision int64, kingdom uint8, guild world.KingdomCapeGuild, save world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
+	resp, err := c.api.PurchaseKingdomCape(ctx, &dbv1.PurchaseKingdomCapeRequest{
+		AccountId: save.AccountID, ExpectedRevision: expectedRevision, Kingdom: int32(kingdom), Character: characterSaveToProto(save),
+		LeaderGuildId: uint32(guild.ID), ResetGuildFame: guild.ResetFame,
+	})
 	if err != nil {
 		return world.KingdomCapeQuote{}, false, fmt.Errorf("dbclient: purchase kingdom cape: %w", err)
 	}

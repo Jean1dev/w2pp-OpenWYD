@@ -27,6 +27,7 @@ type fakeAPI struct {
 	archSlot   int32
 	deleteOK   bool
 	saved      *dbv1.SaveCharacterRequest
+	capeReq    *dbv1.PurchaseKingdomCapeRequest
 	cargoResp  *dbv1.LoadCargoResponse
 	savedCargo *dbv1.SaveCargoRequest
 
@@ -65,7 +66,8 @@ func (f *fakeAPI) SaveCharacter(_ context.Context, req *dbv1.SaveCharacterReques
 func (f *fakeAPI) QuoteKingdomCape(_ context.Context, _ *dbv1.QuoteKingdomCapeRequest, _ ...grpc.CallOption) (*dbv1.QuoteKingdomCapeResponse, error) {
 	return &dbv1.QuoteKingdomCapeResponse{Revision: 1, HekalotiaCost: 8, AkeloniaCost: 8}, nil
 }
-func (f *fakeAPI) PurchaseKingdomCape(_ context.Context, _ *dbv1.PurchaseKingdomCapeRequest, _ ...grpc.CallOption) (*dbv1.PurchaseKingdomCapeResponse, error) {
+func (f *fakeAPI) PurchaseKingdomCape(_ context.Context, req *dbv1.PurchaseKingdomCapeRequest, _ ...grpc.CallOption) (*dbv1.PurchaseKingdomCapeResponse, error) {
+	f.capeReq = req
 	return &dbv1.PurchaseKingdomCapeResponse{Ok: true, Quote: &dbv1.QuoteKingdomCapeResponse{Revision: 2, HekalotiaCost: 9, AkeloniaCost: 7}}, nil
 }
 func (f *fakeAPI) CreateCharacter(_ context.Context, _ *dbv1.CreateCharacterRequest, _ ...grpc.CallOption) (*dbv1.CreateCharacterResponse, error) {
@@ -216,6 +218,21 @@ func TestSetAccountBlocked(t *testing.T) {
 	}
 	if api.blockedReq == nil || api.blockedReq.GetAccountName() != "victim" || !api.blockedReq.GetBlocked() {
 		t.Fatalf("request not forwarded: %+v", api.blockedReq)
+	}
+}
+
+// TestPurchaseKingdomCapeForwardsGuild covers issue #449: the leader's guild
+// and the Celestial Fame reset reach dbServer with the purchase.
+func TestPurchaseKingdomCapeForwardsGuild(t *testing.T) {
+	api := &fakeAPI{}
+	guild := world.KingdomCapeGuild{ID: 42, ResetFame: true}
+	_, ok, err := newClient(api).PurchaseKingdomCape(context.Background(), 3, 7, guild, world.CharacterSave{AccountID: 9})
+	if err != nil || !ok {
+		t.Fatalf("PurchaseKingdomCape: ok=%v err=%v", ok, err)
+	}
+	req := api.capeReq
+	if req.GetLeaderGuildId() != 42 || !req.GetResetGuildFame() || req.GetKingdom() != 7 || req.GetExpectedRevision() != 3 || req.GetAccountId() != 9 {
+		t.Fatalf("request = %+v", req)
 	}
 }
 

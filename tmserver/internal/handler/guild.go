@@ -113,6 +113,7 @@ func (d *Dispatcher) createGuild(w *world.World, s *world.Session, args []byte) 
 			e.GuildLevel = guildLeaderLevel
 			// Legacy /create calls BASE_InitializeGuildName so the name is live at once.
 			w.SetGuildName(guild.ID, name)
+			w.SetGuildClan(guild.ID, clan)
 			d.sendEtc(w, s, e)
 			d.refreshGuildTag(w, s.Conn)
 			w.SaveCharacterAsync(s)

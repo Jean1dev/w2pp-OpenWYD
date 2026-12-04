@@ -35,7 +35,7 @@ type Store interface {
 	SetPinHash(ctx context.Context, id int64, hash string) error
 	SaveCharacter(ctx context.Context, accountID int64, ch domain.Character) error
 	QuoteKingdomCape(ctx context.Context) (domain.KingdomCapeQuote, error)
-	PurchaseKingdomCape(ctx context.Context, accountID, expectedRevision int64, kingdom uint8, ch domain.Character) (domain.KingdomCapeQuote, bool, error)
+	PurchaseKingdomCape(ctx context.Context, accountID, expectedRevision int64, kingdom uint8, guild domain.KingdomCapeGuild, ch domain.Character) (domain.KingdomCapeQuote, bool, error)
 	LoadCargo(ctx context.Context, accountID int64) (int32, []domain.Item, error)
 	SaveCargo(ctx context.Context, accountID int64, coin int32, items []domain.Item) error
 	PendingItemDeliveries(ctx context.Context, accountID int64) ([]domain.Delivery, error)
@@ -184,7 +184,8 @@ func (s *Server) QuoteKingdomCape(ctx context.Context, _ *dbv1.QuoteKingdomCapeR
 
 // PurchaseKingdomCape commits the staged character outcome at the quoted revision.
 func (s *Server) PurchaseKingdomCape(ctx context.Context, req *dbv1.PurchaseKingdomCapeRequest) (*dbv1.PurchaseKingdomCapeResponse, error) {
-	q, ok, err := s.store.PurchaseKingdomCape(ctx, req.GetAccountId(), req.GetExpectedRevision(), uint8(req.GetKingdom()), protoToCharacter(req.GetCharacter()))
+	guild := domain.KingdomCapeGuild{ID: uint16(req.GetLeaderGuildId()), ResetFame: req.GetResetGuildFame()}
+	q, ok, err := s.store.PurchaseKingdomCape(ctx, req.GetAccountId(), req.GetExpectedRevision(), uint8(req.GetKingdom()), guild, protoToCharacter(req.GetCharacter()))
 	if errors.Is(err, store.ErrNotFound) {
 		return &dbv1.PurchaseKingdomCapeResponse{Quote: kingdomCapeQuoteToProto(q)}, nil
 	}
