@@ -165,3 +165,39 @@ func TestIssue269AilynRejectsInvalidRecipeWithoutCharging(t *testing.T) {
 		t.Fatalf("invalid recipe emitted unexpected packet %#x; items or gold may have changed", ty)
 	}
 }
+
+// Recipe 8 only recognizes ten stone orders (_MSG_CombineItemEhre.cpp:321-349);
+// any other order must keep the current soul instead of wiping it to SOUL_NULL.
+func TestEhreSoulSwapKeepsSoulOnUnknownOrder(t *testing.T) {
+	valid := []struct {
+		a, b, c int16
+		want    uint8
+	}{
+		{2441, 2441, 2441, 8}, {2442, 2442, 2442, 11}, {2443, 2443, 2443, 14}, {2444, 2444, 2444, 7},
+		{2441, 2442, 2443, 10}, {2441, 2443, 2444, 17}, {2442, 2443, 2444, 2},
+		{2442, 2441, 2443, 3}, {2443, 2442, 2444, 5}, {2444, 2441, 2443, 4},
+	}
+	for _, tc := range valid {
+		if got := ehreSoulSwap(11, tc.a, tc.b, tc.c); got != tc.want {
+			t.Errorf("ehreSoulSwap(11, %d,%d,%d) = %d, want %d", tc.a, tc.b, tc.c, got, tc.want)
+		}
+	}
+	for _, order := range [][3]int16{{2443, 2442, 2441}, {2441, 2441, 2442}, {2444, 2443, 2442}} {
+		if got := ehreSoulSwap(14, order[0], order[1], order[2]); got != 14 {
+			t.Errorf("ehreSoulSwap(14, %v) = %d, want unchanged 14", order, got)
+		}
+	}
+}
+
+// Recipe 5 tiers (_MSG_CombineItemEhre.cpp:135-151): above MAX_CLEVEL the base
+// g_pEhreRate[5] is kept instead of 100.
+func TestEhreBlessedRateTiers(t *testing.T) {
+	for _, tc := range []struct {
+		lvl  int32
+		want int
+	}{{39, 30}, {150, 35}, {165, 40}, {175, 50}, {189, 70}, {190, 100}, {199, 100}, {200, 7}} {
+		if got := ehreBlessedRate(tc.lvl, 7); got != tc.want {
+			t.Errorf("ehreBlessedRate(%d) = %d, want %d", tc.lvl, got, tc.want)
+		}
+	}
+}
