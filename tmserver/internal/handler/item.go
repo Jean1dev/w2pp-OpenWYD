@@ -2407,10 +2407,17 @@ func effectiveMaxHP(e *world.Entity) int32 {
 	return (hpAddedMaxHP(e) + e.AffMaxHP) * affectMul(e) / 100
 }
 
-// effectiveMaxMP is the player's real max MP: (flat MaxMP + affect deltas) ×
-// EF_MPADD% × buff.
+// mpAddedMaxMP is CurrentScore.MaxMp right after the EF_MPADD step, which the legacy
+// runs BEFORE the Buff Loop (Basedef.cpp:3897-3906). The MP→HP swaps (affects 38/42,
+// Jóia Magia) split this value, not the flat MaxMP (same order as hpAddedMaxHP).
+func mpAddedMaxMP(e *world.Entity) int32 {
+	return int32(int64(e.MaxMP) * int64(e.MpAddPct+100) / 100)
+}
+
+// effectiveMaxMP is the player's real max MP: (MaxMP × EF_MPADD% + affect deltas) ×
+// buff, in the legacy order (see effectiveMaxHP).
 func effectiveMaxMP(e *world.Entity) int32 {
-	return (e.MaxMP + e.AffMaxMP) * (e.MpAddPct + 100) / 100 * affectMul(e) / 100
+	return (mpAddedMaxMP(e) + e.AffMaxMP) * affectMul(e) / 100
 }
 
 // effectiveDamage is the attack power the client/combat see: the flat CurrentScore.Damage

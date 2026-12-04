@@ -15,7 +15,8 @@ const maxLegacyDamage int32 = 1_000_000_000
 //
 // MaxHP deltas follow the legacy order: EF_HPADD is applied to MaxHp BEFORE this
 // loop (Basedef.cpp:3886-3895), so percent affects scale hpAddedMaxHP and flat adds
-// (Possuído, mana swaps) are NOT raised by EF_HPADD afterwards (issue #430).
+// (Possuído, mana swaps) are NOT raised by EF_HPADD afterwards (issue #430). MaxMP
+// likewise: EF_MPADD comes first and the MP→HP swaps split mpAddedMaxMP.
 //
 // Implemented types: 1 (slow/attack-speed/INT debuff), 2 (haste/run-speed),
 // 3 (resist debuff), 4 (scroll), 5/6 (DEX percent), 7 (frozen blade
@@ -119,7 +120,7 @@ func applyAffectScoreWithItemAbility(e *world.Entity, itemAbility func(world.Ite
 				e.AffMagic += (int32(e.Magic) / 100) * 20
 			}
 			if level&(1<<7) != 0 { // Magia: half the max MP pool becomes max HP
-				mana := (e.MaxMP + 1) / 2
+				mana := (mpAddedMaxMP(e) + 1) / 2
 				e.AffMaxHP += mana
 				e.AffMaxMP -= mana
 			}
@@ -221,13 +222,13 @@ func applyAffectScoreWithItemAbility(e *world.Entity, itemAbility func(world.Ite
 		case 37:
 			e.AffForceDamage += int32(e.Special[2])
 		case 38: // Troca de Espíritos: half max MP becomes max HP
-			mana := e.MaxMP / 2
+			mana := mpAddedMaxMP(e) / 2
 			e.AffMaxHP += mana
 			e.AffMaxMP -= mana
 		case world.AffectExpChest:
 			e.AffExpBonus += 100
 		case 42: // soul link: shift a fifth of the mana pool into HP
-			mana := e.MaxMP/5 + (e.Level+level)/2
+			mana := mpAddedMaxMP(e)/5 + (e.Level+level)/2
 			e.AffMaxHP += mana
 			e.AffMaxMP -= mana
 		}

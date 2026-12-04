@@ -239,6 +239,34 @@ func TestFlatHPAffectNotScaledByHpAdd(t *testing.T) {
 	}
 }
 
+// TestManaSwapUsesMpAddedMaxMP pins the legacy order for MP: EF_MPADD raises
+// MaxMp before the Buff Loop (Basedef.cpp:3897-3906), so the MP→HP swaps split the
+// raised pool and the HP side receives the EF_MPADD share too.
+func TestManaSwapUsesMpAddedMaxMP(t *testing.T) {
+	tests := []struct {
+		name           string
+		aff            world.Affect
+		wantHP, wantMP int32
+	}{
+		// 1001×110/100 = 1101; /2 = 550 → HP 1000+550, MP 1101−550.
+		{"38 troca de espiritos", world.Affect{Type: 38}, 1550, 551},
+		// 1101/5 + (100+20)/2 = 220+60 = 280.
+		{"42 soul link", world.Affect{Type: 42, Level: 20}, 1280, 821},
+		// Jóia Magia (affect 8 bit 7): (1101+1)/2 = 551.
+		{"8 joia magia", world.Affect{Type: 8, Level: 1 << 7}, 1551, 550},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &world.Entity{ID: 1, Level: 100, MaxHP: 1000, MaxMP: 1001, MpAddPct: 10}
+			e.Affect[0] = tt.aff
+			applyAffectScore(e)
+			if hp, mp := effectiveMaxHP(e), effectiveMaxMP(e); hp != tt.wantHP || mp != tt.wantMP {
+				t.Fatalf("effectiveMaxHP/MP = %d/%d, want %d/%d", hp, mp, tt.wantHP, tt.wantMP)
+			}
+		})
+	}
+}
+
 func TestAffect21MeditacaoDamageMultiplier(t *testing.T) {
 	d := New(Config{})
 	e := &world.Entity{ID: 1, Damage: 200, AC: 100}
