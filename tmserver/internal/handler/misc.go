@@ -1243,8 +1243,9 @@ func (d *Dispatcher) perzenExchange(w *world.World, s *world.Session, npc *world
 	}
 	// Consume the input and grant the reward mount with a 30-day expiry
 	// (BASE_SetItemDate(30); the reward items are the "X(30dias)" mounts). The expiry
-	// is enforced server-side on load (dropExpired), independent of the legacy
-	// in-item date encoding, which is UNVERIFIED.
+	// is enforced server-side on load (dropExpired), on move and by the 120 s sweep
+	// (item_expiry.go). The legacy date effects are not written here: mount effects
+	// carry mount state, so only ExpiresAt marks the deadline.
 	e.Carry[slot] = world.Item{
 		Index:     reward.Index,
 		ExpiresAt: time.Now().Add(mountExpiryDays * 24 * time.Hour).Unix(),

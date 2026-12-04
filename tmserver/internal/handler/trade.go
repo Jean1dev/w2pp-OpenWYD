@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"time"
+
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
@@ -221,12 +223,21 @@ func (d *Dispatcher) executeSwap(w *world.World, a, b *world.Session) {
 		d.removeTrade(w, a)
 		return
 	}
+	// Traded costumes get their 30-day validity and expired timed items are
+	// deleted instead of handed over (same rule as _MSG_TradingItem.cpp:290-311).
+	now := time.Now()
 	for _, it := range aItems {
+		if applyMoveExpiry(&it, now); it.Empty() {
+			continue
+		}
 		if dst := firstEmptyAccessibleCarry(eb); dst >= 0 {
 			eb.Carry[dst] = it
 		}
 	}
 	for _, it := range bItems {
+		if applyMoveExpiry(&it, now); it.Empty() {
+			continue
+		}
 		if dst := firstEmptyAccessibleCarry(ea); dst >= 0 {
 			ea.Carry[dst] = it
 		}

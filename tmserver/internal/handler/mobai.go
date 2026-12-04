@@ -49,6 +49,9 @@ func (d *Dispatcher) Tick(w *world.World) {
 	d.tickRuneQuest(w)
 	d.tickRuneQuestRooms(w)
 	d.ensureGuildStateLoaded(w)
+	if d.tickCount%expirySweepTicks == 0 {
+		d.sweepExpiredItems(w, time.Now())
+	}
 
 	// Dormancy gate: snapshot the (few) in-play player positions once, so the
 	// ~10k idle mobs far from any player skip the 81-cell aggro scan. The scratch
