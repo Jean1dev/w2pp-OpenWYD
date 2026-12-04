@@ -27,7 +27,8 @@ type ExpEvents struct {
 // the training grounds. (game-rules.md §1 previously transcribed the
 // Nightmare-map branch at :443-590, whose divisor tables differ.)
 //
-// Pipeline, in legacy order: GetExpApply level-ratio scaling → +MAX_LEVEL+1
+// Pipeline, in legacy order: GetExpApply level-ratio scaling (celestial tiers
+// rated at MAX_LEVEL, ExpApplyLevel) → +MAX_LEVEL+1
 // level offset for celestial tiers → ×450/(30+myLevel) → the (0,10M] gate →
 // per-tier level divisors → ×0.6 → capped at the un-split GetExpApply value
 // (eMob, :1360) → item exp bonus → newbie +25% → double ×2 → Kefra-alive ÷2 →
@@ -82,7 +83,7 @@ func TrainingFieldExpReward(mobExp int64, killerLevel, mobLevel int32, classMast
 // soloBaseExp is the event-independent head of the general-field pipeline:
 // everything up to and including the item exp bonus.
 func soloBaseExp(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32) int64 {
-	isExp := ExpApply(mobExp, killerLevel, mobLevel)
+	isExp := ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel)
 	if isExp <= 0 {
 		return 0
 	}
@@ -106,6 +107,20 @@ func soloBaseExp(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, e
 		exp += exp * int64(expBonus) / 100
 	}
 	return exp
+}
+
+// ExpApplyLevel is the attacker level GetExpApply compares against the mob
+// (GetFunc.cpp:1049-1050): the celestial tiers (CELESTIAL/CELESTIALCS/
+// SCELESTIAL) are always rated as MAX_LEVEL, whatever their celestial level, so
+// a fresh Celestial earns the full ratio only from level-399 mobs, half from
+// ~300 and nothing from mobs below ~203 (the ×2−100 penalty). Every other tier
+// uses its own level. The 39/89 quest-gate zeroing (:1040-1047) needs the
+// QuestInfo flags and lives with the caller (handler celestialExpLocked).
+func ExpApplyLevel(killerLevel int32, classMaster uint8) int32 {
+	if isCelestialTier(classMaster) {
+		return MaxLevel
+	}
+	return killerLevel
 }
 
 func isCelestialTier(classMaster uint8) bool {

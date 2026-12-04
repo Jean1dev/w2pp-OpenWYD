@@ -310,7 +310,5 @@ func (d *Dispatcher) grantWaterExp(w *world.World, killer, mob *world.Entity) bo
 }
 
 func waterExpLocked(e *world.Entity) bool {
-	return archExpLocked(e) ||
-		(e.ClassMaster == classMasterCelestial &&
-			((e.Level >= 39 && e.CelLv40 == 0) || (e.Level >= 89 && e.CelLv90 == 0)))
+	return archExpLocked(e) || celestialExpLocked(e)
 }

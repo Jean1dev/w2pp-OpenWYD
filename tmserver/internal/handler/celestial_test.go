@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
+	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
 // TestCelestialLevelGate drives applyLevelUps for a Celestial with more than enough
@@ -49,5 +50,41 @@ func TestMortalLevelUncapped(t *testing.T) {
 	}
 	if e.SkillBonus == 0 || e.SpecialBonus == 0 {
 		t.Errorf("mortal level-up granted no skill/special (%d/%d)", e.SkillBonus, e.SpecialBonus)
+	}
+}
+
+// TestCelestialKillExpGate is GetExpApply's CELESTIAL quest gate (GetFunc.cpp:
+// 1040-1047, issue #437): a plain CELESTIAL at 39+ without Lv40 (or 89+ without
+// Lv90) earns no kill EXP; once unlocked it earns the MAX_LEVEL-rated reward.
+// CELESTIALCS is not gated.
+func TestCelestialKillExpGate(t *testing.T) {
+	d, w, e := mobKilledWorld(t)
+	mob := &world.Entity{Level: 399, Exp: 2_990_849}
+	want := level.SoloExpReward(mob.Exp, 39, mob.Level, classMasterCelestial, 0, d.expEvents)
+	if want <= 0 {
+		t.Fatalf("reference reward = %d, want > 0", want)
+	}
+
+	e.ClassMaster, e.Level, e.Exp = classMasterCelestial, 39, 0
+	d.grantExp(w, nil, e, mob)
+	if e.Exp != 0 {
+		t.Fatalf("gated celestial at 39 gained %d, want 0", e.Exp)
+	}
+	e.CelLv40 = 1
+	d.grantExp(w, nil, e, mob)
+	if e.Exp != want {
+		t.Fatalf("unlocked celestial gained %d, want %d", e.Exp, want)
+	}
+
+	e.Level, e.Exp = 89, 0
+	d.grantExp(w, nil, e, mob)
+	if e.Exp != 0 {
+		t.Fatalf("gated celestial at 89 gained %d, want 0", e.Exp)
+	}
+
+	e.ClassMaster, e.CelLv40, e.Level, e.Exp = classMasterCelestialCS, 0, 39, 0
+	d.grantExp(w, nil, e, mob)
+	if e.Exp <= 0 {
+		t.Fatalf("CELESTIALCS at 39 gained %d, want > 0 (not gated)", e.Exp)
 	}
 }
