@@ -256,7 +256,7 @@ func sendDieAction(w *world.World, mob *world.Entity) {
 // UNVERIFIED / deferred: party distribution and the per-level reward items
 // (DoItemLevel).
 func (d *Dispatcher) grantExp(w *world.World, ks *world.Session, killer, mob *world.Entity) {
-	if archExpLocked(killer) {
+	if archExpLocked(killer) || celestialExpLocked(killer) {
 		return
 	}
 	var gain int64
@@ -345,6 +345,15 @@ func (d *Dispatcher) grantDirectExp(w *world.World, s *world.Session, e *world.E
 // cannot keep progressing until Lindy completes their missing unlocks.
 func archExpLocked(e *world.Entity) bool {
 	return e.ClassMaster == classMasterArch && ((e.Level >= 354 && e.ArchLv355 == 0) || (e.Level >= 369 && e.ArchLv370 == 0))
+}
+
+// celestialExpLocked is GetExpApply's CELESTIAL quest gate (GetFunc.cpp:1040-1047):
+// a plain CELESTIAL at level 39+ without the Lv40 unlock, or 89+ without Lv90,
+// earns no kill EXP at all (not just a blocked level-up). CELESTIALCS/SCELESTIAL
+// are not gated there.
+func celestialExpLocked(e *world.Entity) bool {
+	return e.ClassMaster == classMasterCelestial &&
+		((e.Level >= 39 && e.CelLv40 == 0) || (e.Level >= 89 && e.CelLv90 == 0))
 }
 
 // isCelestialTier reports whether the tier rides the Celestial curve (g_pNextLevel_2)

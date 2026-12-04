@@ -54,11 +54,21 @@ func TestSoloExpReward(t *testing.T) {
 			ev: ExpEvents{KefraLive: true}, want: 0,
 		},
 		{
-			// myLevel=50+400=450: 450*100000/480=93750 → ÷320=292 → ×0.6=175 →
-			// Kefra down 87 → −15% = 74. The near-zero tier issue #43 hit.
+			// GetExpApply rates a celestial at MAX_LEVEL (GetFunc.cpp:1049):
+			// mult=400*100/400=100 → isExp=100000. myLevel=50+400=450:
+			// 450*100000/480=93750 → ÷320=292 → ×0.6=175 → Kefra down 87 →
+			// −15% = 74. (Before #437 the level-50 mob was rated against
+			// celestial level 50, which only coincidentally gave the same 100%.)
 			name: "celestial tier offset and divisors", mobExp: 100_000,
-			killerLevel: 50, mobLevel: 50, classMaster: classCelestial,
+			killerLevel: 50, mobLevel: 399, classMaster: classCelestial,
 			ev: ExpEvents{}, want: 74,
+		},
+		{
+			// Same mob at level 50: rated against MAX_LEVEL, mult=51*100/400=12 →
+			// 12*2−100 < 0 → 0. A Celestial earns nothing from low mobs (parity).
+			name: "celestial gets zero from a low-level mob", mobExp: 100_000,
+			killerLevel: 50, mobLevel: 50, classMaster: classCelestial,
+			ev: ExpEvents{}, want: 0,
 		},
 		{
 			// Cap 1000 → newbie +25% = 1250 → +15% (not −15%) = 1437.
@@ -141,5 +151,43 @@ func TestTrainingFieldExpReward(t *testing.T) {
 					tt.mobExp, tt.killerLevel, tt.mobLevel, tt.expBonus, tt.mult, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestSoloExpReward_celestialRatedAtMaxLevel pins issue #437: a fresh Celestial
+// (level 0) is rated by GetExpApply as MAX_LEVEL (GetFunc.cpp:1049-1050), not
+// by its celestial level — the pre-fix Go paid the 200% ratio bonus instead.
+// Mob EXP values are the shipped (issue #43) Release templates; the trailing
+// comment is the pre-fix Go reward. All three celestial tiers share the rule.
+func TestSoloExpReward_celestialRatedAtMaxLevel(t *testing.T) {
+	tests := []struct {
+		name     string
+		mobExp   int64
+		mobLevel int32
+		want     int64
+	}{
+		{"Sombra_Novel lvl 100", 25_950, 100, 0},         // was 43
+		{"AranhaAmald lvl 200", 38_643, 200, 0},          // was 64
+		{"Serva_Rubra lvl 250", 56_189, 250, 12},         // was 94
+		{"Verme_Dourado_ lvl 300", 296_669, 300, 124},    // was 495
+		{"Simio_Imortal lvl 355", 444_462, 355, 329},     // was 742
+		{"Ciclope_Arq__ lvl 399", 2_990_849, 399, 2_494}, // was 4988
+	}
+	for _, cm := range []uint8{classCelestial, classCelestialCS, classSCelestial} {
+		for _, tt := range tests {
+			if got := SoloExpReward(tt.mobExp, 0, tt.mobLevel, cm, 0, ExpEvents{}); got != tt.want {
+				t.Errorf("cm%d %s: SoloExpReward = %d, want %d", cm, tt.name, got, tt.want)
+			}
+		}
+	}
+	// Mortal/Arch keep their own level in the ratio.
+	if got := ExpApplyLevel(120, classMortal); got != 120 {
+		t.Errorf("ExpApplyLevel(120, mortal) = %d, want 120", got)
+	}
+	if got := ExpApplyLevel(120, classArch); got != 120 {
+		t.Errorf("ExpApplyLevel(120, arch) = %d, want 120", got)
+	}
+	if got := ExpApplyLevel(0, classCelestial); got != MaxLevel {
+		t.Errorf("ExpApplyLevel(0, celestial) = %d, want MaxLevel", got)
 	}
 }

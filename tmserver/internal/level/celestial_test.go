@@ -2,21 +2,33 @@ package level
 
 import "testing"
 
-// TestNextLevel2Placeholder guards the synthetic g_pNextLevel_2 stand-in: it must
-// stay strictly increasing (so the tier level-up loop terminates and gates behave),
-// span 0..MaxCLevel+1, and start at 0. It is NOT a parity check — the real captured
-// values replace this array (and this test gains anchor assertions) once available.
-func TestNextLevel2Placeholder(t *testing.T) {
-	if len(nextLevel2) != int(MaxCLevel)+2 {
-		t.Fatalf("nextLevel2 has %d entries, want %d (0..MaxCLevel+1)", len(nextLevel2), MaxCLevel+2)
+// TestNextLevel2Table pins the transcription of g_pNextLevel_2[MAX_CLEVEL + 202]
+// (Basedef.cpp:696): legacy length (401), anchors at the start, the 198→199 step
+// (the only +40M step), the cap ceiling at MaxCLevel+1 and the tail, plus strict
+// monotonicity. It replaces TestNextLevel2Placeholder, which only guarded the
+// synthetic ramp used before the literal was available (issue #437).
+func TestNextLevel2Table(t *testing.T) {
+	if len(nextLevel2) != int(MaxCLevel)+202 {
+		t.Fatalf("nextLevel2 has %d entries, want %d (MAX_CLEVEL + 202)", len(nextLevel2), MaxCLevel+202)
 	}
-	if nextLevel2[0] != 0 {
-		t.Errorf("nextLevel2[0] = %d, want 0", nextLevel2[0])
+	anchors := map[int]int64{
+		0: 0, 1: 20_000_000, 2: 40_000_000, 100: 2_000_000_000,
+		198: 3_960_000_000, 199: 4_000_000_000, 200: 4_020_000_000,
+		399: 8_000_000_000, 400: 8_200_000_000,
+	}
+	for i, want := range anchors {
+		if nextLevel2[i] != want {
+			t.Errorf("nextLevel2[%d] = %d, want %d", i, nextLevel2[i], want)
+		}
 	}
 	for i := 1; i < len(nextLevel2); i++ {
 		if nextLevel2[i] <= nextLevel2[i-1] {
 			t.Fatalf("nextLevel2 not strictly increasing at %d: %d <= %d", i, nextLevel2[i], nextLevel2[i-1])
 		}
+	}
+	// Every level the legacy can read (0..MaxCLevel+1) fits under the Exp cap.
+	if nextLevel2[MaxCLevel+1] > MaxExp {
+		t.Errorf("nextLevel2[MaxCLevel+1] = %d exceeds MaxExp %d", nextLevel2[MaxCLevel+1], MaxExp)
 	}
 }
 
@@ -53,8 +65,15 @@ func TestNextLevelExpTier(t *testing.T) {
 	if got, want := NextLevelExpTier(1, classCelestial), nextLevel2[2]; got != want {
 		t.Errorf("NextLevelExpTier(1, celestial) = %d, want %d (curve2[2])", got, want)
 	}
-	// At/above the celestial cap it returns the curve ceiling (no further level).
-	if got, want := NextLevelExpTier(MaxCLevel, classCelestial), nextLevel2[len(nextLevel2)-1]; got != want {
-		t.Errorf("NextLevelExpTier(MaxCLevel, celestial) = %d, want ceiling %d", got, want)
+	// A fresh Celestial (level 0) needs g_pNextLevel_2[1] = 20M to reach level 1.
+	if got := NextLevelExpTier(0, classCelestial); got != 20_000_000 {
+		t.Errorf("NextLevelExpTier(0, celestial) = %d, want 20000000", got)
+	}
+	// At/above the celestial cap it returns g_pNextLevel_2[MAX_CLEVEL+1], the
+	// highest index the legacy reads — not the unused tail at index 400.
+	for _, lvl := range []int32{MaxCLevel, MaxCLevel + 50} {
+		if got, want := NextLevelExpTier(lvl, classCelestial), nextLevel2[MaxCLevel+1]; got != want {
+			t.Errorf("NextLevelExpTier(%d, celestial) = %d, want ceiling %d", lvl, got, want)
+		}
 	}
 }

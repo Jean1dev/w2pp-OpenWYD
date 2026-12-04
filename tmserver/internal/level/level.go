@@ -82,15 +82,15 @@ func MaxLevelForTier(classMaster uint8) int32 {
 // NextLevelExpTier returns the total experience needed to reach curLevel+1 on the
 // curve for the given tier: g_pNextLevel_2 for celestial tiers, g_pNextLevel
 // (the Mortal/Arch curve) otherwise (CMob.cpp:1092-1093). At or above the tier's
-// cap it returns the curve ceiling so no further level-up triggers.
+// cap it returns the ceiling g_pNextLevel_2[MAX_CLEVEL+1] — the highest index the
+// legacy reads (CheckGetLevel stops at cur >= MAX_CLEVEL, CMob.cpp:1088) — so no
+// further level-up triggers and the per-level deltas (death/PvP loss) at the cap
+// stay one curve step. The array's tail (up to index MAX_CLEVEL+201) is never used.
 func NextLevelExpTier(curLevel int32, classMaster uint8) int64 {
 	if !isCelestialTier(classMaster) {
 		return NextLevelExp(curLevel)
 	}
-	next := max(curLevel+1, 1)
-	if next >= MaxCLevel+1 || int(next) >= len(nextLevel2) {
-		return nextLevel2[len(nextLevel2)-1]
-	}
+	next := min(max(curLevel+1, 1), MaxCLevel+1)
 	return nextLevel2[next]
 }
 
