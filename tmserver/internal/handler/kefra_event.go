@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
@@ -160,4 +161,64 @@ func (d *Dispatcher) kefraMobKilled(w *world.World, mob *world.Entity) {
 	}
 	// MobKilled.cpp:2989 immediately replenishes these generators while alive.
 	d.revealSpawned(w, w.GenerateMob(int(mob.GenIndex)))
+}
+
+// gmKefra is "/gm kefra [defeated|alive]" (issue #450): it flips the weekly
+// cycle at run time so /kefra (chat.go teleportKefra) and the Deserto portal
+// (movement.go, TeleportAccess.KefraDefeated) can be exercised without killing
+// the boss or restarting the tmServer. Both read d.expEvents.KefraLive per
+// request, so the change applies immediately. Without an argument it reports
+// the current state. The legacy has no such command: the cycle only moved on
+// the boss death (MobKilled.cpp) and the weekly reset.
+func (d *Dispatcher) gmKefra(w *world.World, s *world.Session, rest string) {
+	st, loaded := w.KefraState()
+	if !loaded {
+		// The boot load (loadKefra) has not completed: flipping now would be
+		// overwritten by applyKefraState, so refuse instead.
+		d.sendChatText(w, s, "kefra: estado ainda nao carregado, tente de novo")
+		return
+	}
+	now := d.now()
+	// Consume a weekly boundary that the timer has not processed yet, exactly
+	// like kefraMobKilled, so the next tick cannot undo the GM's choice.
+	st = d.advanceKefraSchedule(w, st, now)
+	var defeated bool
+	switch arg := strings.ToLower(firstToken(rest)); arg {
+	case "":
+		d.sendChatText(w, s, "kefra: "+kefraStateLabel(st.Defeated)+" (uso: /gm kefra <derrotado|vivo>)")
+		return
+	case "defeated", "derrotado", "morto", "dead":
+		defeated = true
+	case "alive", "vivo":
+		defeated = false
+	default:
+		d.sendChatText(w, s, "uso: /gm kefra <derrotado|vivo>")
+		return
+	}
+	if st.Defeated != defeated {
+		// Same transition as kefraMobKilled (defeated) and advanceKefraSchedule
+		// (alive); the schedule (NextSpawnUnix) is left untouched.
+		st.Defeated = defeated
+		st.Revision++
+		w.SetKefraState(st)
+		d.expEvents.KefraLive = defeated // legacy name: true means defeated
+	}
+	if !defeated {
+		// Like the weekly spawn (tickKefra): only empty generators are filled,
+		// so a boss still standing is never duplicated.
+		d.spawnKefraMobs(w)
+	}
+	// A mob still alive when forced to "defeated" stays in the world; killing
+	// it is a no-op for the cycle (kefraMobKilled ignores a defeated cycle) and
+	// its generator is not refilled until the cycle turns alive again.
+	d.saveKefra(w, now)
+	d.log.Info("gm kefra", "account", s.AccountName, "defeated", defeated, "revision", st.Revision)
+	d.sendChatText(w, s, "kefra: "+kefraStateLabel(defeated))
+}
+
+func kefraStateLabel(defeated bool) string {
+	if defeated {
+		return "derrotado"
+	}
+	return "vivo"
 }

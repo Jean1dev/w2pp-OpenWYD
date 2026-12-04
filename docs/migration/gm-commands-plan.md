@@ -67,5 +67,11 @@ criterion.
 - `weather` (`/gm weather <0|1|2|auto>`) shipped with issue #116 (`handler/weather.go`):
   it ports the legacy `/weather` (`imple.cpp:1122-1129`) but validates the value and adds
   the `auto` reset the original lacked.
+- `kefra` (`/gm kefra [defeated|alive]`, aliases `derrotado`/`morto`/`dead` and `vivo`) shipped
+  with issue #450 (`handler/kefra_event.go` `gmKefra`): no legacy equivalent. "defeated" is the
+  `kefraMobKilled` transition, "alive" the `advanceKefraSchedule` one plus `spawnKefraMobs`
+  (only empty generators refill, so a standing boss is not duplicated); the weekly schedule is
+  kept and the state is persisted (`saveKefra`). A boss still standing when forced to "defeated"
+  stays in the world until killed. Refused while the boot load has not completed.
 - Later batches from `Comandos GM.txt` (events, guild/castle war, rates,
   mute/snoop) and the binServer ban migration are separate tasks.

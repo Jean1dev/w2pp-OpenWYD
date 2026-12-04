@@ -72,6 +72,8 @@ func (d *Dispatcher) runGMCommand(w *world.World, s *world.Session, args []byte)
 		d.gmSetGuildFame(w, s, rest)
 	case "weather", "clima":
 		d.gmWeather(w, s, rest)
+	case "kefra":
+		d.gmKefra(w, s, rest)
 	default:
 		d.log.Warn("gm command: unknown subcommand", "account", s.AccountName, "cmd", sub)
 	}
