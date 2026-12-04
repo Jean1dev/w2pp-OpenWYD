@@ -635,3 +635,116 @@ func TestSetShortSkill(t *testing.T) {
 		t.Fatalf("SetShortSkill must not reply, got %#x", ty)
 	}
 }
+
+// learnOnLogin logs a character of the given tier/level in and asks the class
+// master for detail; it returns the first reply (type + payload) and the conn.
+func learnOnLogin(t *testing.T, cfg Config, st world.CharacterState, detail int) (protocol.Type, []byte, net.Conn) {
+	t.Helper()
+	db := newDB()
+	db.loadResult = st
+	addr, stop := startServerSkillsWithConfig(t, db, cfg)
+	t.Cleanup(stop)
+	c := enterWorld(t, addr)
+	t.Cleanup(func() { c.Close() })
+	send(t, c, protocol.MsgApplyBonus, learnBody(detail))
+	ty, p, ok := readMaybe(t, c)
+	if !ok {
+		t.Fatal("no reply to the learn request")
+	}
+	return ty, p, c
+}
+
+// TestLearnSkillLevelReqByTier pins _MSG_ApplyBonus.cpp:192: the ItemList level
+// requirement gates MORTAL and ARCH only; the Celestial tiers restart at Level 0
+// and learn with reqlv = 0 (wyd-automation-tests#16). Mastery still gates.
+func TestLearnSkillLevelReqByTier(t *testing.T) {
+	cfg := Config{
+		Spells:   testSpells(),
+		ItemReqs: map[int]content.ItemReq{5001: {Lvl: 50}, 5004: {Lvl: 0, Int: 96}},
+	}
+	tests := []struct {
+		name        string
+		classMaster uint8
+		level       int32
+		detail      int
+		learns      bool
+		notice      Notice
+	}{
+		{"mortal below req", classMasterMortal, 10, 5001, false, NoticeReqNotMet},
+		{"mortal at req", classMasterMortal, 50, 5001, true, 0},
+		{"arch below req", classMasterArch, 10, 5001, false, NoticeReqNotMet},
+		{"celestial level 0", classMasterCelestial, 0, 5001, true, 0},
+		{"celestial-cs level 0", classMasterCelestialCS, 0, 5001, true, 0},
+		{"sub-celestial level 0", classMasterSCelestial, 0, 5001, true, 0},
+		{"celestial still needs mastery", classMasterCelestial, 0, 5004, false, NoticeReqNotMet},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := world.CharacterState{
+				Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000,
+				ClassMaster: tt.classMaster, Level: int(tt.level),
+			}
+			ty, p, _ := learnOnLogin(t, cfg, st, tt.detail)
+			if tt.learns {
+				if ty != protocol.MsgUpdateScore {
+					t.Fatalf("got %#x (notice %d), want UpdateScore", ty, noticeCode(t, p))
+				}
+				return
+			}
+			if ty != protocol.MsgMessageBoxOk || noticeCode(t, p) != tt.notice {
+				t.Errorf("got %#x/%d, want notice %d", ty, noticeCode(t, p), tt.notice)
+			}
+		})
+	}
+}
+
+// TestLearnSkillCelestialBudget pins _MSG_ApplyBonus.cpp:144-147: the Celestial
+// tiers check the cost against a flat 1500, not the live SkillBonus; Mortal and
+// Arch use the live points.
+func TestLearnSkillCelestialBudget(t *testing.T) {
+	spells := content.NewSkillData([]content.Spell{
+		{Index: 0, SkillPoint: 1400, Name: "Big"},
+		{Index: 1, SkillPoint: 200, Name: "Next"},
+	})
+	cfg := Config{Spells: spells}
+	tests := []struct {
+		name        string
+		classMaster uint8
+		level       int32
+		learns      bool
+	}{
+		// 1500 + 0 − 1400 = 100 live points, cost 200 ≤ 1500 → learns.
+		{"celestial", classMasterCelestial, 0, true},
+		{"sub-celestial", classMasterSCelestial, 0, true},
+		// 112 + 3*400 + 201 − 1400 = 113 live points < 200 → refused.
+		{"arch", classMasterArch, 400, false},
+		// 3*400 + 201 − 1400 = 1 live point < 200 → refused.
+		{"mortal", classMasterMortal, 400, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := world.CharacterState{
+				Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000,
+				ClassMaster: tt.classMaster, Level: int(tt.level), LearnedSkill: 1 << 0,
+			}
+			ty, p, c := learnOnLogin(t, cfg, st, 5001)
+			if !tt.learns {
+				if ty != protocol.MsgMessageBoxOk || noticeCode(t, p) != NoticeNotEnoughSkillPoint {
+					t.Errorf("got %#x/%d, want not-enough-skill-point", ty, noticeCode(t, p))
+				}
+				return
+			}
+			if ty != protocol.MsgUpdateScore {
+				t.Fatalf("got %#x (notice %d), want UpdateScore", ty, noticeCode(t, p))
+			}
+			ty, p, ok := readMaybe(t, c)
+			if !ok || ty != protocol.MsgUpdateEtc {
+				t.Fatalf("got %#x ok=%v, want UpdateEtc", ty, ok)
+			}
+			// 100 live points − 200 clamps to 0 instead of wrapping the uint16.
+			if sb := lend.Uint16(p[24:]); sb != 0 {
+				t.Errorf("UpdateEtc.SkillBonus = %d, want 0", sb)
+			}
+		})
+	}
+}
