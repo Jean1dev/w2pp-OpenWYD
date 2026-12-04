@@ -253,3 +253,38 @@ func expectStillConnected(t *testing.T, c net.Conn) {
 	}
 	t.Fatalf("expected still-connected, got %v (disconnected)", err)
 }
+
+// TestGMKefraTeleport covers issue #450 end to end: after "/gm kefra derrotado"
+// /kefra lands on the Urnammu's continent (SC-14) and the Deserto portal opens
+// (SC-15); "/gm kefra vivo" sends /kefra back to the boss gate.
+func TestGMKefraTeleport(t *testing.T) {
+	d, w, s, e := startOnePlayer(t)
+	runInLoop(t, w, func() {
+		s.AccessLevel = world.AccessModerator
+		w.SetKefraState(world.KefraState{NextSpawnUnix: d.now().Add(time.Hour).Unix(), Revision: 1})
+		d.expEvents.KefraLive = false
+	})
+	for _, tc := range []struct {
+		arg  string
+		dest [2]int16
+	}{
+		{"derrotado", kefraDestDefeated},
+		{"vivo", kefraDestAlive},
+		{"defeated", kefraDestDefeated},
+		{"alive", kefraDestAlive},
+	} {
+		runInLoop(t, w, func() {
+			d.runGMCommand(w, s, []byte("kefra "+tc.arg))
+			w.SetEntityPos(s.Conn, 2100, 2100)
+			d.runCommand(w, s, "kefra", nil)
+			if e.X < tc.dest[0] || e.X > tc.dest[0]+2 || e.Y < tc.dest[1] || e.Y > tc.dest[1]+2 {
+				t.Errorf("%s: /kefra to (%d,%d), want (%d..+2,%d..+2)", tc.arg, e.X, e.Y, tc.dest[0], tc.dest[1])
+			}
+			_, _, _, open := world.TeleportDestWithAccess(2364, 3924,
+				world.TeleportAccess{KefraDefeated: d.expEvents.KefraLive}, w.Rand())
+			if open != (tc.dest == kefraDestDefeated) {
+				t.Errorf("%s: Deserto portal open=%v", tc.arg, open)
+			}
+		})
+	}
+}

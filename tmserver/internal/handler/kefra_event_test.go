@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
+	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
@@ -169,5 +170,87 @@ func TestKefraInitialFlag(t *testing.T) {
 		if !loaded || st.Defeated != defeated || st.Revision != 1 {
 			t.Fatalf("initial flag %v: %+v", defeated, st)
 		}
+	}
+}
+
+// TestGMKefraTransitions covers issue #450: "/gm kefra" applies the boss-death
+// transition (defeated) and its inverse (alive, refilling the event
+// generators like the weekly spawn), refuses while the cycle is not loaded and
+// ignores plain players.
+func TestGMKefraTransitions(t *testing.T) {
+	now := time.Date(2026, 9, 21, 12, 0, 0, 0, time.Local)
+	d, w := kefraEventWorld(t, &now)
+	gm := &world.Session{Mode: world.UserPlay, AccessLevel: world.AccessModerator, AccountName: "mod"}
+
+	d.runGMCommand(w, gm, []byte("kefra derrotado"))
+	if _, loaded := w.KefraState(); loaded || d.expEvents.KefraLive {
+		t.Fatal("unloaded cycle was flipped")
+	}
+
+	d.tickKefra(w)
+	st, _ := w.KefraState()
+	next := st.NextSpawnUnix
+
+	player := &world.Session{Mode: world.UserPlay, AccessLevel: world.AccessPlayer}
+	d.runGMCommand(w, player, []byte("kefra defeated"))
+	if st, _ := w.KefraState(); st.Defeated || d.expEvents.KefraLive {
+		t.Fatal("player flipped the cycle")
+	}
+
+	for _, tc := range []struct {
+		arg      string
+		defeated bool
+	}{
+		{"defeated", true},
+		{"alive", false},
+		{"derrotado", true},
+		{"derrotado", true}, // idempotent
+		{"vivo", false},
+	} {
+		before, _ := w.KefraState()
+		d.runGMCommand(w, gm, []byte("kefra "+tc.arg))
+		st, _ := w.KefraState()
+		if st.Defeated != tc.defeated || d.expEvents.KefraLive != tc.defeated || st.NextSpawnUnix != next {
+			t.Fatalf("%s: state %+v flag %v", tc.arg, st, d.expEvents.KefraLive)
+		}
+		if changed := before.Defeated != tc.defeated; changed != (st.Revision == before.Revision+1) {
+			t.Fatalf("%s: revision %d -> %d", tc.arg, before.Revision, st.Revision)
+		}
+		if d.kefra.savedRevision != st.Revision {
+			t.Fatalf("%s: not saved (saved %d, revision %d)", tc.arg, d.kefra.savedRevision, st.Revision)
+		}
+		if tc.arg == "defeated" {
+			// Clear the event so "alive" must respawn it.
+			var mobs []*world.Entity
+			w.ForEachMob(func(_ int, e *world.Entity) {
+				if world.IsKefraGenerator(int(e.GenIndex)) {
+					mobs = append(mobs, e)
+				}
+			})
+			for _, e := range mobs {
+				d.mobKilled(w, &world.Entity{ID: 1}, e)
+			}
+			if kefraEntity(w, 396) != nil {
+				t.Fatal("event mob survived")
+			}
+		}
+		if !tc.defeated {
+			for idx := 396; idx <= 400; idx++ {
+				if w.GeneratorAt(idx).CurrentNumMob != 1 {
+					t.Fatalf("%s: generator %d population %d", tc.arg, idx, w.GeneratorAt(idx).CurrentNumMob)
+				}
+			}
+		}
+	}
+
+	// Without argument or with an unknown one the state is only reported.
+	before, _ := w.KefraState()
+	d.runGMCommand(w, gm, []byte("kefra"))
+	d.runGMCommand(w, gm, []byte("kefra talvez"))
+	if st, _ := w.KefraState(); st != before {
+		t.Fatalf("status query changed state: %+v", st)
+	}
+	if w.SentOfType(gm, protocol.MsgMessageChat) == 0 || w.SentOfType(player, protocol.MsgMessageChat) != 0 {
+		t.Fatal("GM got no reply or the player got one")
 	}
 }

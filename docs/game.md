@@ -54,6 +54,7 @@
 ✅ /gm unban \<jogador|conta\>: remove o bloqueio da conta <br/>
 ✅ /gm guildname \<id\> \<nome\>: registra o nome de uma guild (issue #131; só em memória — não há fluxo de criação de guild ainda) <br/>
 ✅ /gm guildfame \<id\> \<fama\>: registra a fama de uma guild (issue #131; mesma ferramenta admin-only do legado `+guildfame set`) <br/>
+✅ /gm kefra \[derrotado|vivo\] (ou defeated/alive): vira o estado do Kefra na hora, sem reiniciar o tmServer (issue #450) — vale para o `/kefra` e o portal do Deserto; "vivo" recria o boss e os geradores vazios como o spawn semanal; sem argumento mostra o estado <br/>
 
 > `notice` sai como linha de chat prefixada `[GM]` (o pacote de aviso dedicado é
 > UNVERIFIED até uma captura). `ban`/`unban` gravam em `account.is_blocked` — o login
