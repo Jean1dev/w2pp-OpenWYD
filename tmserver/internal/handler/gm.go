@@ -184,7 +184,7 @@ func (d *Dispatcher) gmItem(w *world.World, s *world.Session, rest string) {
 		return
 	}
 	id, err := strconv.Atoi(fields[0])
-	if err != nil || id <= 0 || id >= world.MaxItem {
+	if err != nil || id <= 0 || id >= world.MaxItemList {
 		return
 	}
 	qty := 1

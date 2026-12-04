@@ -159,7 +159,7 @@ func (d *Dispatcher) combineExtracao(w *world.World, s *world.Session, _ protoco
 		return
 	}
 	it := e.Carry[slot]
-	if it.Empty() || int(it.Index) >= world.MaxItem {
+	if it.Empty() || int(it.Index) >= world.MaxItemList {
 		return
 	}
 	itemLevel := d.itemAbility(it, efItemLevel)

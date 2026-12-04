@@ -25,7 +25,10 @@ import (
 const (
 	MaxUser        = 1000
 	MaxMob         = 25000
-	MaxItem        = 5000 // ground items (pItem[])
+	MaxItem        = 5000 // ground items (pItem[]) — NOT an item-list bound
+	// MaxItemList is the item catalog size (MAX_ITEMLIST, Basedef.h:199): a valid
+	// item index satisfies 0 < sIndex < MaxItemList. Do not confuse with MaxItem.
+	MaxItemList    = 6500
 	MaxCarry       = 64   // inventory slots per entity (MAX_CARRY)
 	MaxEquip       = 16   // equipment slots (MAX_EQUIP)
 	MaxCargo       = 128  // account-shared warehouse slots (MAX_CARGO)

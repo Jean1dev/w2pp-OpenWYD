@@ -30,9 +30,6 @@ const (
 // blockedItem747 is already declared in match.go; reused here (Item[747]
 // blocks every Odin recipe the same way it blocks Anct).
 
-// maxItemListOdin mirrors handler.maxItemList — MAX_ITEMLIST is undocumented;
-// same UNVERIFIED placeholder used everywhere else in this fork.
-const maxItemListOdin = 30000
 
 // MatchOdin is the GetMatchCombineOdin port. items must have exactly 8
 // elements (protocol.MaxCombine / MAX_COMBINE, Basedef.h:173); a short slice
@@ -49,7 +46,7 @@ func MatchOdin(cat Catalog, items []world.Item) int {
 		return OdinNoMatch
 	}
 	for _, it := range items[:8] {
-		if it.Index < 0 || int(it.Index) >= maxItemListOdin {
+		if it.Index < 0 || int(it.Index) >= world.MaxItemList {
 			return OdinNoMatch
 		}
 	}
