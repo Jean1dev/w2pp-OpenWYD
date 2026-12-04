@@ -13,6 +13,10 @@ const maxLegacyDamage int32 = 1_000_000_000
 // persisted score buff-free so the login base derivation (base = loaded −
 // equip) cannot double-count a buff.
 //
+// MaxHP deltas follow the legacy order: EF_HPADD is applied to MaxHp BEFORE this
+// loop (Basedef.cpp:3886-3895), so percent affects scale hpAddedMaxHP and flat adds
+// (Possuído, mana swaps) are NOT raised by EF_HPADD afterwards (issue #430).
+//
 // Implemented types: 1 (slow/attack-speed/INT debuff), 2 (haste/run-speed),
 // 3 (resist debuff), 4 (scroll), 5/6 (DEX percent), 7 (frozen blade
 // attack-speed/INT debuff), 8 (Jóias PvP — resist/cast/lifesteal/%HP/%AC/
@@ -106,11 +110,11 @@ func applyAffectScoreWithItemAbility(e *world.Entity, itemAbility func(world.Ite
 				e.AffHpAbs += 20
 			}
 			if level&(1<<4) != 0 { // Proteção: +10% MaxHp, +10% AC
-				e.AffMaxHP += (e.MaxHP / 100) * 10
+				e.AffMaxHP += (hpAddedMaxHP(e) / 100) * 10
 				e.AffAC += (e.AC / 100) * 10
 			}
 			if level&(1<<5) != 0 { // Poder: +10% MaxHp, +10% Damage, +20% Magic
-				e.AffMaxHP += (e.MaxHP / 100) * 10
+				e.AffMaxHP += (hpAddedMaxHP(e) / 100) * 10
 				e.AffDamage += (e.Damage / 100) * 10
 				e.AffMagic += (int32(e.Magic) / 100) * 20
 			}
@@ -141,7 +145,9 @@ func applyAffectScoreWithItemAbility(e *world.Entity, itemAbility func(world.Ite
 			}
 			e.AffDamage += boosted - dmg
 			e.AffDamageMultiPct += level/10 + value
-			e.AffMaxHP += e.MaxHP*9/10 - e.MaxHP // legacy MaxHp*9/10; M - M/10 is 1 above it (#394)
+			// Legacy MaxHp*9/10 on the EF_HPADD-raised MaxHp (#430); M - M/10 is 1 above it (#394).
+			hp := hpAddedMaxHP(e)
+			e.AffMaxHP += hp*9/10 - hp
 		case 14: // Possuído (skill 3): +CON and twice that in MaxHP
 			applyConHpBuff(e, level, value)
 		case 15: // all four Special trees (+cap 400 applied at read)

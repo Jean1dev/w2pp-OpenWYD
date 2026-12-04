@@ -2309,7 +2309,8 @@ func (d *Dispatcher) loadBaseScore(e *world.Entity, st world.CharacterState) {
 }
 
 // refreshScore recomputes the live CurrentScore = BaseScore + FLAT equipment, after any
-// equipment or attribute change, and caches the percent EF_HPADD/EF_MPADD bonuses. The
+// equipment or attribute change, and caches the percent EF_HPADD/EF_MPADD bonuses
+// (set before applyAffectScore, which measures MaxHP deltas against hpAddedMaxHP). The
 // multiplicative effects (HPADD%/MPADD% and the Divine/Vigor buffs) are NOT baked here —
 // they are layered at read time (effectiveMaxHP/MP, effectiveDamage), so the stored
 // score stays flat and the base derivation by subtraction holds. HP/MP are clamped to
@@ -2390,11 +2391,20 @@ func affectMul(e *world.Entity) int32 {
 	return 100
 }
 
-// effectiveMaxHP is the player's real max HP: (flat MaxHP + affect deltas) ×
-// EF_HPADD% × buff. Applied at read time (display/combat/regen), never stored
-// (captura §C,E).
+// hpAddedMaxHP is CurrentScore.MaxHp right after the EF_HPADD step, which the legacy
+// runs BEFORE the Buff Loop (Basedef.cpp:3886-3895, in long long). Affects that scale
+// MaxHp (transform, Assalto, Jóias) scale this value, not the flat MaxHP: doing the
+// two truncations in the other order is ±1 off the legacy (issue #430).
+func hpAddedMaxHP(e *world.Entity) int32 {
+	return int32(int64(e.MaxHP) * int64(e.HpAddPct+100) / 100)
+}
+
+// effectiveMaxHP is the player's real max HP: (MaxHP × EF_HPADD% + affect deltas) ×
+// buff, in the legacy order: EF_HPADD first, then the Buff Loop deltas (already
+// measured against hpAddedMaxHP), then Divine/Vigor. Applied at read time
+// (display/combat/regen), never stored (captura §C,E).
 func effectiveMaxHP(e *world.Entity) int32 {
-	return (e.MaxHP + e.AffMaxHP) * (e.HpAddPct + 100) / 100 * affectMul(e) / 100
+	return (hpAddedMaxHP(e) + e.AffMaxHP) * affectMul(e) / 100
 }
 
 // effectiveMaxMP is the player's real max MP: (flat MaxMP + affect deltas) ×

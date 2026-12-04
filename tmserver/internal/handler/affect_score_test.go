@@ -201,6 +201,44 @@ func TestAffect13AssaltoMaxHPRounding(t *testing.T) {
 	}
 }
 
+// TestAffect13AssaltoMaxHPWithHpAdd is the issue #430 regression: the legacy
+// applies EF_HPADD before the Buff Loop, so Assalto takes 9/10 of the HPADD'd
+// MaxHp. The other order is 1 below for part of the values (Railway: 1158 → 1042).
+func TestAffect13AssaltoMaxHPWithHpAdd(t *testing.T) {
+	tests := []struct {
+		name         string
+		maxHP        int32 // flat
+		shown, final int32 // before / after the affect
+	}{
+		{"railway 1158 differs", 1103, 1158, 1042},
+		{"railway 454 agrees", 433, 454, 408},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := &world.Entity{ID: 1, Damage: 200, MaxHP: tt.maxHP, HpAddPct: 5}
+			if got := effectiveMaxHP(e); got != tt.shown {
+				t.Fatalf("effectiveMaxHP before = %d, want %d", got, tt.shown)
+			}
+			e.Affect[0] = world.Affect{Type: 13, Value: 7, Level: 80}
+			applyAffectScore(e)
+			if got := effectiveMaxHP(e); got != tt.final {
+				t.Fatalf("effectiveMaxHP after = %d, want %d (%d*9/10)", got, tt.final, tt.shown)
+			}
+		})
+	}
+}
+
+// TestFlatHPAffectNotScaledByHpAdd pins the legacy order for flat MaxHP adds:
+// Possuído's 2×v lands after the EF_HPADD step, so the percent does not raise it.
+func TestFlatHPAffectNotScaledByHpAdd(t *testing.T) {
+	e := &world.Entity{ID: 1, MaxHP: 1000, HpAddPct: 10}
+	e.Affect[0] = world.Affect{Type: 14, Value: 0, Level: 200} // v = 150 → +300 HP
+	applyAffectScore(e)
+	if got := effectiveMaxHP(e); got != 1100+300 {
+		t.Fatalf("effectiveMaxHP = %d, want 1400", got)
+	}
+}
+
 func TestAffect21MeditacaoDamageMultiplier(t *testing.T) {
 	d := New(Config{})
 	e := &world.Entity{ID: 1, Damage: 200, AC: 100}
