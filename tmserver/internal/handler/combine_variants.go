@@ -273,20 +273,7 @@ func (d *Dispatcher) combineItemEhre(w *world.World, s *world.Session, _ protoco
 	}
 	if id == 5 {
 		e.Exp -= 5_000_000
-		switch {
-		case e.Level < 150:
-			rate = 30
-		case e.Level < 160:
-			rate = 35
-		case e.Level < 170:
-			rate = 40
-		case e.Level < 180:
-			rate = 50
-		case e.Level < 190:
-			rate = 70
-		default:
-			rate = 100
-		}
+		rate = ehreBlessedRate(e.Level, rate)
 		e.Level = level.ForExpTier(e.Exp, e.ClassMaster)
 		// CheckGetLevel + SetCircletSubGod (_MSG_CombineItemEhre.cpp:162-165).
 		// ForExpTier already lands on the level the exp pays for, so this only
@@ -305,7 +292,7 @@ func (d *Dispatcher) combineItemEhre(w *world.World, s *world.Session, _ protoco
 		return
 	}
 	if id == 8 {
-		e.Soul = ehreSoul(it[0].Index, it[1].Index, it[2].Index)
+		e.Soul = ehreSoulSwap(e.Soul, it[0].Index, it[1].Index, it[2].Index)
 		sendCombineComplete(w, s, combineSuccess)
 		w.SaveCharacterAsync(s)
 		return
@@ -368,6 +355,41 @@ func ehreAddEffect(it *world.Item, eff uint8, add, maxValue int) {
 	}
 }
 
+// ehreBlessedRate is recipe 5's level-tiered success rate
+// (_MSG_CombineItemEhre.cpp:135-151). The last tier only applies up to
+// MAX_CLEVEL; above it the legacy keeps g_pEhreRate[5] (base).
+func ehreBlessedRate(lvl int32, base int) int {
+	switch {
+	case lvl < 150:
+		return 30
+	case lvl < 160:
+		return 35
+	case lvl < 170:
+		return 40
+	case lvl < 180:
+		return 50
+	case lvl < 190:
+		return 70
+	case lvl <= level.MaxCLevel:
+		return 100
+	default:
+		return base
+	}
+}
+
+// ehreSoulSwap applies recipe 8 (troca de alma). The legacy recognizes only ten
+// stone orders (_MSG_CombineItemEhre.cpp:321-349); any other order still
+// consumes the stones but leaves extra.Soul untouched, so the current soul is
+// kept instead of being reset to SOUL_NULL.
+func ehreSoulSwap(current uint8, a, b, c int16) uint8 {
+	if soul := ehreSoul(a, b, c); soul != 0 {
+		return soul
+	}
+	return current
+}
+
+// ehreSoul returns the soul for one of the ten legacy stone orders, or 0
+// (SOUL_NULL) when the order is not recognized.
 func ehreSoul(a, b, c int16) uint8 {
 	switch [3]int16{a, b, c} {
 	case [3]int16{2441, 2441, 2441}:
