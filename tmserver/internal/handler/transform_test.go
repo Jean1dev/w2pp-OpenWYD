@@ -206,6 +206,23 @@ func TestTransformRoundingBelow100(t *testing.T) {
 	}
 }
 
+// TestTransformMaxHPWithHpAdd is the issue #430 regression: the transform
+// multiplies MaxHp already raised by EF_HPADD (Basedef.cpp:3886-3895 runs before
+// :4194-4200). Titã Level 200 is HP multi 115; flat 305 with +5% shows 320, and
+// ⌊320×115/100⌋ = 368, where the swapped order gives 367.
+func TestTransformMaxHPWithHpAdd(t *testing.T) {
+	e := bmEntity(0)
+	e.MaxHP, e.HpAddPct = 305, 5
+	if got := effectiveMaxHP(e); got != 320 {
+		t.Fatalf("effectiveMaxHP before = %d, want 320", got)
+	}
+	e.Affect[0] = world.Affect{Type: 16, Value: 4, Level: 200, Time: 10}
+	applyAffectScore(e)
+	if got := effectiveMaxHP(e); got != 368 {
+		t.Errorf("effectiveMaxHP = %d, want 368 (320*115/100)", got)
+	}
+}
+
 // TestTransformClassGuard is the issue #21 regression: a Type-16 affect on a
 // non-BM (e.g. leaked onto a TransKnight) must neither change the score nor
 // render the beast mesh.

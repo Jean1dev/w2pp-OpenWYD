@@ -134,7 +134,9 @@ func applyTransformScore(e *world.Entity, af world.Affect) {
 	}
 
 	hpMulti := multi(hpAdd+b.minHP, hpAdd+b.maxHP)
-	e.AffMaxHP += e.MaxHP*hpMulti/100 - e.MaxHP
+	// The legacy multiplies MaxHp already raised by EF_HPADD (issue #430).
+	hp := hpAddedMaxHP(e)
+	e.AffMaxHP += hp*hpMulti/100 - hp
 
 	for k := range e.AffResist {
 		e.AffResist[k] += int16(regAdd)

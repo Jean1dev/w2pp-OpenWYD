@@ -117,7 +117,9 @@ func TestEquipmentResourcesModifiers(t *testing.T) {
 		if e.AffCon != 10 || e.AffMaxHP != 20 || e.MaxHP != 1600 || e.MaxMP != 1550 {
 			t.Fatalf("flat/affect resources = %d/%d, CON/HP affect = %d/%d", e.MaxHP, e.MaxMP, e.AffCon, e.AffMaxHP)
 		}
-		if effectiveMaxHP(e) != 2138 || effectiveMaxMP(e) != 2046 {
+		// HP: (1600*110/100 + 20) * 120/100 = 2136 — the affect's flat +20 lands after
+		// EF_HPADD, as in the legacy, so the percent does not raise it (issue #430).
+		if effectiveMaxHP(e) != 2136 || effectiveMaxMP(e) != 2046 {
 			t.Fatalf("modified maxima = %d/%d", effectiveMaxHP(e), effectiveMaxMP(e))
 		}
 	}
