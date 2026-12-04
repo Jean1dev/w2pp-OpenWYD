@@ -4,7 +4,7 @@ package level
 // Each living party member in the killer's map gets its own GetExpApply result;
 // it is not divided by party size and the item bonus belongs to the killer.
 func NightmareExpReward(kind int, mobExp int64, memberLevel, mobLevel int32, class uint8, killerBonus int32, ev ExpEvents) int64 {
-	exp := ExpApply(mobExp, memberLevel, mobLevel)
+	exp := celestialExpApply(ExpApply(mobExp, memberLevel, mobLevel), mobExp, class, ev)
 	if exp <= 0 || exp > soloExpGate {
 		return 0
 	}
@@ -65,5 +65,5 @@ func NightmareExpReward(kind int, mobExp int64, memberLevel, mobLevel int32, cla
 	} else {
 		exp -= exp * 15 / 100
 	}
-	return exp
+	return celestialExpScale(exp, class, ev)
 }

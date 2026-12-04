@@ -12,12 +12,24 @@ const (
 	soloExpGate int64 = 10_000_000
 )
 
-// ExpEvents are the global EXP event flags (MobKilled.cpp:1372-1384 globals
-// NewbieEventServer / DOUBLEMODE / KefraLive).
+// ExpEvents are the global EXP modifiers: the legacy event flags
+// (MobKilled.cpp:1372-1384 globals NewbieEventServer / DOUBLEMODE / KefraLive)
+// plus the Celestial balancing knobs (celestial_exp.go). The zero value of the
+// Celestial fields is the legacy reward.
 type ExpEvents struct {
 	DoubleMode  bool
 	NewbieEvent bool
 	KefraLive   bool // Legacy name: true means defeated (city open); false halves EXP.
+
+	// CelestialExpMult multiplies the kill EXP of celestial-tier recipients
+	// (solo, Water, Nightmare). 0 or 1 = legacy.
+	CelestialExpMult int64
+	// CelestialExpFloorPct is the minimum GetExpApply value (isExp) for
+	// celestial-tier recipients, as a percent of the mob template EXP — the
+	// isExp GetExpApply returns at ratio 100, before the ×450/(30+lvl), tier
+	// divisor, ×0.6, item bonus and event stages. 100 removes the level-gap
+	// penalty for celestials. 0 = legacy (the level-gap rule may zero the kill).
+	CelestialExpFloorPct int64
 }
 
 // SoloExpReward computes the solo PvE experience for a killer at killerLevel
@@ -32,13 +44,14 @@ type ExpEvents struct {
 // level offset for celestial tiers → ×450/(30+myLevel) → the (0,10M] gate →
 // per-tier level divisors → ×0.6 → capped at the un-split GetExpApply value
 // (eMob, :1360) → item exp bonus → newbie +25% → double ×2 → Kefra-alive ÷2 →
-// ±15% newbie swing.
+// ±15% newbie swing → Celestial EXP multiplier (celestial tiers only; the
+// Celestial EXP floor applies to the GetExpApply value, see celestial_exp.go).
 //
 // Not modeled (deferred with the systems they belong to): the party split and
 // its g_EmptyMob/PARTYBONUS factor, the fairy-pet bonus, the RvR-war +5%, and
 // the DayLog/Hold banking (:1386-1408).
 func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, ev ExpEvents) int64 {
-	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus)
+	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus, ev)
 	if exp <= 0 {
 		return 0
 	}
@@ -59,7 +72,7 @@ func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8,
 	if exp <= 0 {
 		return 0
 	}
-	return exp
+	return celestialExpScale(exp, classMaster, ev)
 }
 
 // TrainingFieldExpReward is the solo reward for a kill on the training grounds
@@ -70,7 +83,7 @@ func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8,
 // and the newbie ±15% (×0.425 on a default server) are skipped, and so is
 // DOUBLEMODE. The product is capped at the (0,10M] award gate.
 func TrainingFieldExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, mult int64) int64 {
-	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus)
+	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus, ExpEvents{})
 	if exp <= 0 || mult <= 0 {
 		return 0
 	}
@@ -81,9 +94,11 @@ func TrainingFieldExpReward(mobExp int64, killerLevel, mobLevel int32, classMast
 }
 
 // soloBaseExp is the event-independent head of the general-field pipeline:
-// everything up to and including the item exp bonus.
-func soloBaseExp(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32) int64 {
-	isExp := ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel)
+// everything up to and including the item exp bonus. ev only contributes the
+// Celestial EXP floor, applied to the GetExpApply value before it feeds both
+// the reward and its eMob cap.
+func soloBaseExp(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, ev ExpEvents) int64 {
+	isExp := celestialExpApply(ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel), mobExp, classMaster, ev)
 	if isExp <= 0 {
 		return 0
 	}

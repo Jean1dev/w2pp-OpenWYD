@@ -28,7 +28,7 @@ func WaterExpReward(tier WaterTier, mobExp int64, memberLevel, mobLevel int32, c
 	} else if isCelestialTier(classMaster) {
 		applyLevel = MaxLevel
 	}
-	isExp := ExpApply(baseExp, applyLevel, mobLevel)
+	isExp := celestialExpApply(ExpApply(baseExp, applyLevel, mobLevel), baseExp, classMaster, ev)
 	if isExp <= 0 {
 		return 0
 	}
@@ -59,18 +59,20 @@ func WaterExpReward(tier WaterTier, mobExp int64, memberLevel, mobLevel int32, c
 	} else {
 		exp -= exp * 15 / 100
 	}
-	return max(exp, 0)
+	return celestialExpScale(max(exp, 0), classMaster, ev)
 }
 
 // WaterExpKillerCap returns GetExpApply for the killer before the dungeon
 // multiplier. This is the eMob cap the legacy carries into each party branch.
-func WaterExpKillerCap(mobExp int64, killerLevel, mobLevel int32, classMaster uint8) int64 {
+// A celestial killer's cap gets the same Celestial EXP floor as its own isExp,
+// otherwise a zero cap would void the whole party's reward.
+func WaterExpKillerCap(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, ev ExpEvents) int64 {
 	if classMaster == classArch {
 		mobExp = int64(float64(mobExp) * 0.50)
 	} else if isCelestialTier(classMaster) {
 		killerLevel = MaxLevel
 	}
-	return ExpApply(mobExp, killerLevel, mobLevel)
+	return celestialExpApply(ExpApply(mobExp, killerLevel, mobLevel), mobExp, classMaster, ev)
 }
 
 func waterTierDivisors(tier WaterTier, exp, lv int64, class uint8) int64 {
