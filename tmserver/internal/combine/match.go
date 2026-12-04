@@ -43,7 +43,7 @@ func validItems(items []world.Item, required int) bool {
 		}
 	}
 	for i := 0; i < required; i++ {
-		if items[i].Index <= 0 || int(items[i].Index) >= world.MaxItem {
+		if items[i].Index <= 0 || int(items[i].Index) >= world.MaxItemList {
 			return false
 		}
 	}
@@ -56,7 +56,7 @@ func MatchEhre(items []world.Item) int {
 		return 0
 	}
 	for _, it := range items {
-		if int(it.Index) == blockedItem747 || int(it.Index) < 0 || int(it.Index) >= world.MaxItem {
+		if int(it.Index) == blockedItem747 || int(it.Index) < 0 || int(it.Index) >= world.MaxItemList {
 			return 0
 		}
 	}
@@ -185,7 +185,7 @@ func MatchAlquimia(items []world.Item) int {
 		return -1
 	}
 	for _, it := range items {
-		if it.Index == 747 || int(it.Index) < 0 || int(it.Index) >= world.MaxItem {
+		if it.Index == 747 || int(it.Index) < 0 || int(it.Index) >= world.MaxItemList {
 			return -1
 		}
 	}

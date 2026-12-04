@@ -12,9 +12,7 @@ import (
 )
 
 // maxItemList bounds a valid item index (1 <= sIndex < MAX_ITEMLIST).
-//
-// UNVERIFIED: MAX_ITEMLIST (g_pItemList size) is not documented; placeholder.
-const maxItemList = 30000
+const maxItemList = world.MaxItemList
 
 // dropBlacklist holds the sIndex values that may not be dropped (quest/bound
 // items), exactly as in _MSG_DropItem.cpp:110-111 (handlers/_MSG_DropItem.md).
