@@ -23,17 +23,17 @@ import (
 // Capacity limits (Basedef.h via domain-model.md §6). The index space is shared:
 // pMob[0..MaxUser) are players, pMob[MaxUser..MaxMob) are mobs/NPCs.
 const (
-	MaxUser        = 1000
-	MaxMob         = 25000
-	MaxItem        = 5000 // ground items (pItem[]) — NOT an item-list bound
+	MaxUser = 1000
+	MaxMob  = 25000
+	MaxItem = 5000 // ground items (pItem[]) — NOT an item-list bound
 	// MaxItemList is the item catalog size (MAX_ITEMLIST, Basedef.h:199): a valid
 	// item index satisfies 0 < sIndex < MaxItemList. Do not confuse with MaxItem.
 	MaxItemList    = 6500
-	MaxCarry       = 64   // inventory slots per entity (MAX_CARRY)
-	MaxEquip       = 16   // equipment slots (MAX_EQUIP)
-	MaxCargo       = 128  // account-shared warehouse slots (MAX_CARGO)
-	MaxAutoTrade   = 12   // personal-shop item slots (MAX_AUTOTRADE, issue #115)
-	MaxParty       = 12   // party members (MAX_PARTY)
+	MaxCarry       = 64  // inventory slots per entity (MAX_CARRY)
+	MaxEquip       = 16  // equipment slots (MAX_EQUIP)
+	MaxCargo       = 128 // account-shared warehouse slots (MAX_CARGO)
+	MaxAutoTrade   = 12  // personal-shop item slots (MAX_AUTOTRADE, issue #115)
+	MaxParty       = 12  // party members (MAX_PARTY)
 	DefaultGridDim = 4096
 
 	// KefraBossGenIndex is KEFRA_BOSS (Basedef.h:475), the NPCGener block with
