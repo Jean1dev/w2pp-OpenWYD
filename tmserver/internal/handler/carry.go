@@ -88,10 +88,10 @@ func (d *Dispatcher) useWandererBag(w *world.World, s *world.Session, e *world.E
 	if e.Carry[marker].Index == itemWandererBag {
 		marker = wandererBagSlot2
 	}
-	e.Carry[marker] = world.Item{
-		Index:     itemWandererBag,
-		ExpiresAt: time.Now().Add(wandererBagDuration).Unix(),
-	}
+	// ExpiresAt plus the legacy date effects: the client's Bag_View reads
+	// EF_DATE/EF_MONTH on Carry[60/61] to show the bag's end date.
+	e.Carry[marker] = world.Item{Index: itemWandererBag}
+	setItemExpiry(&e.Carry[marker], time.Now().Add(wandererBagDuration))
 	consumeOneItem(&e.Carry[src])
 
 	d.sendSlot(w, s, world.ItemPlaceCarry, marker, e.Carry[marker])

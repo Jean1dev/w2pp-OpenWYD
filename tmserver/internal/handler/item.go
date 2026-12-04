@@ -2623,6 +2623,11 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 		return
 	}
 	*src, *dst = *dst, *src
+	// Costume/premium-mount validity (_MSG_TradingItem.cpp:290-311): a fresh costume
+	// gets its 30 days on its first move, and an expired timed item is deleted.
+	now := time.Now()
+	applyMoveExpiry(src, now)
+	applyMoveExpiry(dst, now)
 	w.Send(s, protocol.MsgTradingItem, payload) // echo the move
 	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(srcPlace, srcSlot, itemToSel(*src)))
 	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(dstPlace, dstSlot, itemToSel(*dst)))

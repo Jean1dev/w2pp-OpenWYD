@@ -10,15 +10,6 @@ import (
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
-// dropExpired clears any timed item whose expiry has passed (now = Unix seconds).
-func dropExpired(items []world.Item, now int64) {
-	for i := range items {
-		if items[i].ExpiresAt != 0 && now >= items[i].ExpiresAt {
-			items[i] = world.Item{}
-		}
-	}
-}
-
 // createCharacter handles _MSG_CreateCharacter (0x020F),
 // handlers/_MSG_CreateCharacter.md. Requires USER_SELCHAR and a valid name, then
 // relays creation to the dbServer.
