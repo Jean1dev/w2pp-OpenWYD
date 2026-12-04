@@ -160,6 +160,11 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		return
 	}
 
+	if isMestreHabNPC(npc) {
+		d.mestreHab(w, s, e, npc, confirm)
+		return
+	}
+
 	if isNewbieHelperNPC(npc) {
 		d.newbieHelperBuff(w, s, e, npc)
 		return

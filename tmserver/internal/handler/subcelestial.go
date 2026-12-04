@@ -268,12 +268,21 @@ func loadCelestialSheet(s *world.Session, e *world.Entity, sh world.CelestialShe
 	e.BaseDamage = playerBaseDamage(e)
 }
 
-// celestialBaseHpMp is BASE_GetHpMp (Basedef.cpp:1214-1248) for the celestial
-// tiers, whose level term adds MAX_LEVEL: class base + 2 per Con/Int above the
-// class base + IncHP/IncMP per level, capped at MAX_HP/MAX_MP.
+// celestialBaseHpMp is baseHpMp for the celestial tiers.
 func celestialBaseHpMp(cls uint8, baseCon, baseInt int16, lvl int32) (maxHP, maxMP int32) {
+	return baseHpMp(classMasterCelestial, cls, baseCon, baseInt, lvl)
+}
+
+// baseHpMp is BASE_GetHpMp (Basedef.cpp:1214-1248): class base + 2 per Con/Int
+// above the class base + IncHP/IncMP per level, capped at MAX_HP/MAX_MP. The
+// level term adds MAX_LEVEL for every tier but MORTAL and ARCH (ClassMaster 0
+// is the pre-persistence Mortal).
+func baseHpMp(classMaster, cls uint8, baseCon, baseInt int16, lvl int32) (maxHP, maxMP int32) {
+	if classMaster != classMasterMortal && classMaster != classMasterArch && classMaster != 0 {
+		lvl += level.MaxLevel
+	}
 	base := level.BaseStats(cls)
-	maxHP = base[4] + (int32(baseCon)-base[3])*2 + (lvl+level.MaxLevel)*level.IncHP(cls)
-	maxMP = base[5] + (int32(baseInt)-base[1])*2 + (lvl+level.MaxLevel)*level.IncMP(cls)
+	maxHP = base[4] + (int32(baseCon)-base[3])*2 + lvl*level.IncHP(cls)
+	maxMP = base[5] + (int32(baseInt)-base[1])*2 + lvl*level.IncMP(cls)
 	return min(maxHP, level.MaxHPCap), min(maxMP, level.MaxMPCap)
 }

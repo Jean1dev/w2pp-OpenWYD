@@ -199,7 +199,7 @@ func TestArchCrystalLevelLossSurvivesRelog(t *testing.T) {
 				wantAC := playerBaseAC(&world.Entity{ClassMaster: classMasterArch, Level: wantLevel, ArchCrystalStage: stage})
 				wantPoints := uint16(level.ScoreBonus(cls, wantLevel, st.Str, st.Int, st.Dex, st.Con))
 				wantSpecial := uint16(100 - 2*lost)
-				wantSkill := uint16(wantLevel*3 + max(wantLevel-199, 0) - 3)
+				wantSkill := uint16(wantLevel*3 + 112 + max(wantLevel-199, 0) - 3) // ARCH +112 (Basedef.cpp:854)
 				checkScore := func(score []byte) {
 					t.Helper()
 					if le(score[:4]) != uint32(wantLevel) || le(score[4:8]) != uint32(wantAC) || le(score[16:20]) != uint32(wantHP) || le(score[20:24]) != uint32(wantMP) {
