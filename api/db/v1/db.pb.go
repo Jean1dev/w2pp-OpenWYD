@@ -1640,8 +1640,14 @@ type PurchaseKingdomCapeRequest struct {
 	ExpectedRevision int64                  `protobuf:"varint,2,opt,name=expected_revision,json=expectedRevision,proto3" json:"expected_revision,omitempty"`
 	Kingdom          int32                  `protobuf:"varint,3,opt,name=kingdom,proto3" json:"kingdom,omitempty"`
 	Character        *Character             `protobuf:"bytes,4,opt,name=character,proto3" json:"character,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Guild whose Clan becomes the kingdom when the buyer is its leader
+	// (GuildLevel 9); 0 leaves every guild untouched (_MSG_Quest.cpp:954-971,1098-1114).
+	LeaderGuildId uint32 `protobuf:"varint,5,opt,name=leader_guild_id,json=leaderGuildId,proto3" json:"leader_guild_id,omitempty"`
+	// Also zero that guild's Fame: only the Celestial branch does it
+	// (_MSG_Quest.cpp:966); the Mortal/Arch branch keeps it (:1109).
+	ResetGuildFame bool `protobuf:"varint,6,opt,name=reset_guild_fame,json=resetGuildFame,proto3" json:"reset_guild_fame,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PurchaseKingdomCapeRequest) Reset() {
@@ -1700,6 +1706,20 @@ func (x *PurchaseKingdomCapeRequest) GetCharacter() *Character {
 		return x.Character
 	}
 	return nil
+}
+
+func (x *PurchaseKingdomCapeRequest) GetLeaderGuildId() uint32 {
+	if x != nil {
+		return x.LeaderGuildId
+	}
+	return 0
+}
+
+func (x *PurchaseKingdomCapeRequest) GetResetGuildFame() bool {
+	if x != nil {
+		return x.ResetGuildFame
+	}
+	return false
 }
 
 type PurchaseKingdomCapeResponse struct {
@@ -6475,13 +6495,15 @@ const file_api_db_v1_db_proto_rawDesc = "" +
 	"\x18QuoteKingdomCapeResponse\x12\x1a\n" +
 	"\brevision\x18\x01 \x01(\x03R\brevision\x12%\n" +
 	"\x0ehekalotia_cost\x18\x02 \x01(\x05R\rhekalotiaCost\x12#\n" +
-	"\rakelonia_cost\x18\x03 \x01(\x05R\fakeloniaCost\"\xb2\x01\n" +
+	"\rakelonia_cost\x18\x03 \x01(\x05R\fakeloniaCost\"\x84\x02\n" +
 	"\x1aPurchaseKingdomCapeRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\x03R\x10expectedRevision\x12\x18\n" +
 	"\akingdom\x18\x03 \x01(\x05R\akingdom\x12.\n" +
-	"\tcharacter\x18\x04 \x01(\v2\x10.db.v1.CharacterR\tcharacter\"d\n" +
+	"\tcharacter\x18\x04 \x01(\v2\x10.db.v1.CharacterR\tcharacter\x12&\n" +
+	"\x0fleader_guild_id\x18\x05 \x01(\rR\rleaderGuildId\x12(\n" +
+	"\x10reset_guild_fame\x18\x06 \x01(\bR\x0eresetGuildFame\"d\n" +
 	"\x1bPurchaseKingdomCapeResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x125\n" +
 	"\x05quote\x18\x02 \x01(\v2\x1f.db.v1.QuoteKingdomCapeResponseR\x05quote\"u\n" +

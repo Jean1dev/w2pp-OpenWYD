@@ -8,6 +8,7 @@ package world
 // (Source/Comandos GM.txt).
 type GuildInfo struct {
 	Name string
+	Clan uint8
 	Fame int32
 }
 
@@ -22,6 +23,13 @@ func (w *World) GuildInfo(id uint16) (GuildInfo, bool) {
 func (w *World) SetGuildName(id uint16, name string) {
 	gi := w.guilds[id]
 	gi.Name = name
+	w.guilds[id] = gi
+}
+
+// SetGuildClan sets (or creates) a guild's kingdom. Loop-only.
+func (w *World) SetGuildClan(id uint16, clan uint8) {
+	gi := w.guilds[id]
+	gi.Clan = clan
 	w.guilds[id] = gi
 }
 

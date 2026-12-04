@@ -28,8 +28,9 @@ func (s *Store) QuoteKingdomCape(ctx context.Context) (domain.KingdomCapeQuote, 
 	return q, nil
 }
 
-// PurchaseKingdomCape atomically persists payment/cape state and advances prices.
-func (s *Store) PurchaseKingdomCape(ctx context.Context, accountID, expectedRevision int64, kingdom uint8, ch domain.Character) (domain.KingdomCapeQuote, bool, error) {
+// PurchaseKingdomCape atomically persists payment/cape state, the leader's
+// guild Clan/Fame (guild.ID != 0) and advances prices.
+func (s *Store) PurchaseKingdomCape(ctx context.Context, accountID, expectedRevision int64, kingdom uint8, guild domain.KingdomCapeGuild, ch domain.Character) (domain.KingdomCapeQuote, bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return domain.KingdomCapeQuote{}, false, fmt.Errorf("store: begin kingdom cape purchase: %w", err)
@@ -70,6 +71,9 @@ func (s *Store) PurchaseKingdomCape(ctx context.Context, accountID, expectedRevi
 			return q, false, err
 		}
 	}
+	if err := setKingdomCapeGuildTx(ctx, tx, guild, characterID, kingdom); err != nil {
+		return q, false, err
+	}
 
 	if kingdom == kingdomHekalotia {
 		q.HekalotiaCost = clampCapeCost(q.HekalotiaCost + 1)
@@ -87,6 +91,31 @@ func (s *Store) PurchaseKingdomCape(ctx context.Context, accountID, expectedRevi
 		return q, false, fmt.Errorf("store: commit kingdom cape purchase: %w", err)
 	}
 	return q, true, nil
+}
+
+// setKingdomCapeGuildTx ports the leader branch of the cape sale: the legacy
+// writes GuildInfo[Guild].Clan = ReiClan (and Fame = 0 on the Celestial
+// branch) and relays MSG_GuildInfo to the DBServer (_MSG_Quest.cpp:954-971,
+// 1098-1114). The row only changes while the buyer is still recorded as the
+// guild's leader, so a stale tmServer view cannot rewrite someone else's guild;
+// a mismatch leaves the guild as is without failing the cape itself.
+func setKingdomCapeGuildTx(ctx context.Context, tx pgx.Tx, guild domain.KingdomCapeGuild, characterID int64, kingdom uint8) error {
+	if guild.ID == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `
+		UPDATE guild
+		   SET clan = $2,
+		       fame = CASE WHEN $3 THEN 0 ELSE fame END,
+		       updated_at = now()
+		 WHERE id = $1
+		   AND EXISTS (SELECT 1 FROM guild_member
+		                WHERE guild_id = $1 AND character_id = $4 AND guild_level = 9)`,
+		int32(guild.ID), int16(kingdom), guild.ResetFame, characterID)
+	if err != nil {
+		return fmt.Errorf("store: update kingdom cape guild %d: %w", guild.ID, err)
+	}
+	return nil
 }
 
 func clampCapeCost(cost int32) int32 {

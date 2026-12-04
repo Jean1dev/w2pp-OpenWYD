@@ -265,6 +265,12 @@ message PurchaseKingdomCapeRequest {
   int64 expected_revision = 2;
   int32 kingdom = 3;
   Character character = 4;
+  // Guild whose Clan becomes the kingdom when the buyer is its leader
+  // (GuildLevel 9); 0 leaves every guild untouched (_MSG_Quest.cpp:954-971,1098-1114).
+  uint32 leader_guild_id = 5;
+  // Also zero that guild's Fame: only the Celestial branch does it
+  // (_MSG_Quest.cpp:966); the Mortal/Arch branch keeps it (:1109).
+  bool reset_guild_fame = 6;
 }
 message PurchaseKingdomCapeResponse {
   bool ok = 1;

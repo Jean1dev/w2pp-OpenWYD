@@ -21,7 +21,7 @@ func (db *kingDialogueDB) QuoteKingdomCape(context.Context) (world.KingdomCapeQu
 	return db.quote, nil
 }
 
-func (db *kingDialogueDB) PurchaseKingdomCape(context.Context, int64, uint8, world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
+func (db *kingDialogueDB) PurchaseKingdomCape(context.Context, int64, uint8, world.KingdomCapeGuild, world.CharacterSave) (world.KingdomCapeQuote, bool, error) {
 	db.purchases.Add(1)
 	return db.quote, false, nil
 }

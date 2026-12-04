@@ -79,6 +79,7 @@ func (d *Dispatcher) applyGuildStateSnapshot(w *world.World, snap guildStateSnap
 	} else {
 		for _, guild := range snap.guilds {
 			w.SetGuildName(guild.ID, guild.Name)
+			w.SetGuildClan(guild.ID, guild.Clan)
 			w.SetGuildFame(guild.ID, guild.Fame)
 		}
 	}

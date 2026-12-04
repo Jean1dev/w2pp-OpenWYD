@@ -31,6 +31,7 @@ type fakeStore struct {
 	saveResult error
 	saveErr    error
 	savedChar  domain.Character
+	capeGuild  domain.KingdomCapeGuild
 
 	cargoCoin  map[int64]int32         // accountID -> stored gold
 	cargoItems map[int64][]domain.Item // accountID -> stored items
@@ -167,8 +168,9 @@ func (f *fakeStore) QuoteKingdomCape(context.Context) (domain.KingdomCapeQuote, 
 	return domain.KingdomCapeQuote{Revision: 1, HekalotiaCost: 8, AkeloniaCost: 8}, nil
 }
 
-func (f *fakeStore) PurchaseKingdomCape(_ context.Context, _ int64, _ int64, kingdom uint8, ch domain.Character) (domain.KingdomCapeQuote, bool, error) {
+func (f *fakeStore) PurchaseKingdomCape(_ context.Context, _ int64, _ int64, kingdom uint8, guild domain.KingdomCapeGuild, ch domain.Character) (domain.KingdomCapeQuote, bool, error) {
 	f.savedChar = ch
+	f.capeGuild = guild
 	q := domain.KingdomCapeQuote{Revision: 2, HekalotiaCost: 8, AkeloniaCost: 8}
 	if kingdom == 7 {
 		q.HekalotiaCost, q.AkeloniaCost = 9, 7
@@ -642,6 +644,34 @@ func TestSaveCargoWithDeliveriesNotFound(t *testing.T) {
 	}
 	if resp.GetOk() {
 		t.Fatal("expected ok=false for a missing account")
+	}
+}
+
+// TestPurchaseKingdomCapeGuild covers issue #449: the leader guild id and the
+// Celestial Fame reset are handed to the store with the purchase.
+func TestPurchaseKingdomCapeGuild(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *dbv1.PurchaseKingdomCapeRequest
+		want domain.KingdomCapeGuild
+	}{
+		{"celestial leader", &dbv1.PurchaseKingdomCapeRequest{LeaderGuildId: 42, ResetGuildFame: true}, domain.KingdomCapeGuild{ID: 42, ResetFame: true}},
+		{"mortal leader", &dbv1.PurchaseKingdomCapeRequest{LeaderGuildId: 42}, domain.KingdomCapeGuild{ID: 42}},
+		{"not a leader", &dbv1.PurchaseKingdomCapeRequest{}, domain.KingdomCapeGuild{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := &fakeStore{}
+			tc.req.AccountId, tc.req.ExpectedRevision, tc.req.Kingdom = 1, 1, 7
+			tc.req.Character = &dbv1.Character{Slot: 0, Clan: 7}
+			resp, err := New(fs).PurchaseKingdomCape(context.Background(), tc.req)
+			if err != nil || !resp.GetOk() {
+				t.Fatalf("PurchaseKingdomCape: ok=%v err=%v", resp.GetOk(), err)
+			}
+			if fs.capeGuild != tc.want {
+				t.Fatalf("store guild = %+v, want %+v", fs.capeGuild, tc.want)
+			}
+		})
 	}
 }
 

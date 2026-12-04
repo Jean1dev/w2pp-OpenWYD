@@ -125,6 +125,15 @@ type KingdomCapeQuote struct {
 	AkeloniaCost  int32
 }
 
+// KingdomCapeGuild is the guild side effect of a kingdom-cape purchase: when
+// the buyer leads a guild, that guild takes the kingdom as its Clan and, on
+// the Celestial branch only, loses its Fame (_MSG_Quest.cpp:954-971,1098-1114).
+// A zero ID means the buyer is not a guild leader.
+type KingdomCapeGuild struct {
+	ID        uint16
+	ResetFame bool
+}
+
 // RankingEntry is a web-facing character ranking projection. Rank is assigned
 // by the caller after pagination; the store returns entries in ranking order.
 type RankingEntry struct {
