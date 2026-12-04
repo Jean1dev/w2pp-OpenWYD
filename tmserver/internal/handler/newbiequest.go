@@ -39,6 +39,45 @@ const (
 	newbieHealBoxAmt        = 20
 )
 
+const (
+	newbieHelperSpeedType   = 2
+	newbieHelperSpeedValue  = 20
+	newbieHelperSpeedTime   = 600
+	newbieHelperDamageSkill = 44 // Arma_Mágica (AffectType 9)
+	newbieHelperACSkill     = 43 // Escudo_Mágico (AffectType 11)
+	newbieHelperSkillBuff   = 45 // Toque_de_Athena (AffectType 15)
+)
+
+// isNewbieHelperNPC matches the Ajudante variants in Release/TMsrv/run/npc/
+// (Ajudante=41, Ajudante_=43, Ajudante__=44 at template offset 17).
+func isNewbieHelperNPC(npc *world.Entity) bool {
+	if npc == nil || len(npc.Template) <= 17 {
+		return false
+	}
+	switch npc.Template[17] {
+	case 43, 44, 120:
+		return true
+	}
+	return false
+}
+
+// newbieHelperBuff grants damage, skill mastery, shield/AC, and movement speed
+// immediately on click without consuming items or advancing quest flags.
+func (d *Dispatcher) newbieHelperBuff(w *world.World, s *world.Session, e, npc *world.Entity) {
+	if e.ClassMaster != classMasterMortal || e.Level >= freeExpLevel {
+		d.sendNPCChatText(w, s, npc.ID, "Apenas mortais iniciantes podem receber esta ajuda.")
+		return
+	}
+	for _, skillID := range []int{newbieHelperDamageSkill, newbieHelperACSkill, newbieHelperSkillBuff} {
+		d.questAffect(e, skillID, newbieAffectTime, newbieAffectTime)
+	}
+	e.SetAffect(newbieHelperSpeedType, newbieHelperSpeedValue, newbieHelperSpeedTime, 0, newbieAffectTime, newbieAffectTime, d.affectDur)
+	d.refreshScore(e)
+	d.sendScore(w, s, e)
+	d.sendAffect(w, s, e)
+	d.sendNPCChatText(w, s, npc.ID, "Que a for\xe7a esteja com voc\xea!")
+}
+
 // newbieStep is one Treinador: the key it asks for and its SendSay /
 // SendClientMessage lines (Language.txt 230-245, Windows-1252 bytes).
 type newbieStep struct {
