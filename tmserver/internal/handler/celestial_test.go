@@ -14,7 +14,7 @@ func TestCelestialLevelGate(t *testing.T) {
 	d, w, e := mobKilledWorld(t)
 	e.ClassMaster = classMasterCelestial
 	e.Level = 38
-	e.Exp = 1 << 60 // exceed every threshold on the (placeholder) celestial curve
+	e.Exp = 1 << 60 // exceed every threshold on the celestial curve (g_pNextLevel_2 tops out at 4.02e9)
 
 	d.applyLevelUps(w, nil, e)
 	if e.Level != 39 {
