@@ -16,11 +16,11 @@ var celestialMobs = []struct {
 	{"Ciclope_Arq__ lvl 399", 2_990_849, 399},
 }
 
-var celestialDefaults = ExpEvents{CelestialExpMult: 10, CelestialExpFloorPct: 10}
+var celestialDefaults = ExpEvents{CelestialExpMult: 10, CelestialExpFloorPct: 100}
 
 // TestSoloExpReward_celestialBalancing pins the per-kill EXP of a fresh
 // Celestial (level 0, no item bonus, default server events: Kefra alive ÷2,
-// no newbie −15%) with the default knobs (×10, floor 10%) and with both knobs
+// no newbie −15%) with the default knobs (×10, floor 100%) and with both knobs
 // at their legacy values, plus the kills needed for the first Celestial level
 // (g_pNextLevel_2[1] = 20M; 0 = never). All three celestial tiers share it.
 func TestSoloExpReward_celestialBalancing(t *testing.T) {
@@ -31,11 +31,13 @@ func TestSoloExpReward_celestialBalancing(t *testing.T) {
 	want := []struct {
 		legacy, legacyKills, def, defKills int64
 	}{
-		{0, 0, 20, 1_000_000},         // floor: 10% of 25,950 → 2, ×10
-		{0, 0, 30, 666_667},           // floor: 10% of 38,643 → 3, ×10
-		{103, 194_175, 1_030, 19_418}, // ratio 44% > floor 10%: only ×10
-		{124, 161_291, 1_240, 16_130},
-		{2_494, 8_020, 24_940, 802},
+		// The 100% floor lifts isExp to the template EXP (ratio 100) for every
+		// mob below 399, then x10.
+		{0, 0, 220, 90_910},          // ratio 0 -> isExp 25,950 -> 22 -> x10
+		{0, 0, 320, 62_500},          // ratio 0 -> isExp 38,643 -> 32 -> x10
+		{103, 194_175, 2_350, 8_511}, // ratio 44 -> 100 -> 235 -> x10
+		{124, 161_291, 2_480, 8_065}, // ratio 50 -> 100 -> 248 -> x10
+		{2_494, 8_020, 24_940, 802},  // ratio 100: floor does not bind, only x10
 	}
 	kills := func(per int64) int64 {
 		if per <= 0 {
@@ -122,12 +124,12 @@ func TestWaterExp_celestialBalancing(t *testing.T) {
 		t.Fatalf("legacy celestial cap vs Sombra_Novel = %d, want 0", got)
 	}
 	capExp := WaterExpKillerCap(sombra.mobExp, 0, sombra.mobLevel, classCelestial, celestialDefaults)
-	if capExp != 2_595 {
-		t.Fatalf("floored celestial cap = %d, want 2595", capExp)
+	if capExp != 25_950 {
+		t.Fatalf("floored celestial cap = %d, want 25950", capExp)
 	}
 	for _, tier := range []WaterTier{WaterNormal, WaterMystic, WaterArcane} {
-		if got := WaterExpReward(tier, sombra.mobExp, 0, sombra.mobLevel, classCelestial, capExp, 0, celestialDefaults); got != 20 {
-			t.Errorf("tier %d celestial vs Sombra_Novel = %d, want 20", tier, got)
+		if got := WaterExpReward(tier, sombra.mobExp, 0, sombra.mobLevel, classCelestial, capExp, 0, celestialDefaults); got != 220 {
+			t.Errorf("tier %d celestial vs Sombra_Novel = %d, want 220", tier, got)
 		}
 		if got := WaterExpReward(tier, sombra.mobExp, 0, sombra.mobLevel, classCelestial, capExp, 0, ExpEvents{}); got != 0 {
 			t.Errorf("tier %d celestial vs Sombra_Novel, legacy knobs = %d, want 0 (member's own GetExpApply)", tier, got)

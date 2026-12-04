@@ -124,7 +124,7 @@ func run(logger *slog.Logger) error {
 	// g_pNextLevel_2 curve plus GetExpApply rating celestials at MAX_LEVEL left a
 	// fresh Celestial at ~8,000 level-399 kills per level and 0 EXP below ~203.
 	celestialExp := flag.Int("celestial-exp", envInt("W2PP_CELESTIAL_EXP", 10), "EXP multiplier for kill EXP (solo, Water, Nightmare) received by CELESTIAL/CELESTIALCS/SCELESTIAL characters; Mortal/Arch unaffected. 0 or 1 = legacy reward")
-	celestialExpFloor := flag.Int("celestial-exp-floor", envInt("W2PP_CELESTIAL_EXP_FLOOR", 10), "minimum kill EXP for celestial tiers, as a percent of what the kill would pay without the GetExpApply level-gap penalty (then multiplied by -celestial-exp); the Lv39/Lv89 quest gates still give 0. 0 = legacy (low-level mobs give 0)")
+	celestialExpFloor := flag.Int("celestial-exp-floor", envInt("W2PP_CELESTIAL_EXP_FLOOR", 100), "minimum GetExpApply value for celestial tiers, as a percent of the mob template EXP (GetExpApply at ratio 100, i.e. no level-gap penalty); the rest of the pipeline (×450/(430+lvl), ÷320, ×0.6, events, item bonus, -celestial-exp) still applies, so 100 pays every mob as if it were the Celestial's level. Lv39/Lv89 quest gates still give 0. 0 = legacy (mobs below ~lvl 203 give 0)")
 	logSends := flag.Bool("log-sends", envBool("W2PP_LOG_SENDS", false), "log every S→C frame (conn/type/id/len) — client-freeze diagnostics (investigacao-freeze-cliente.md); high volume, enable only while reproducing an incident")
 	// Cast-buff duration tuning (issue #229). The legacy formula is
 	// (AffectTime+1)*(100+Special)/100 ticks of 8s, which puts an endgame character

@@ -24,9 +24,11 @@ type ExpEvents struct {
 	// CelestialExpMult multiplies the kill EXP of celestial-tier recipients
 	// (solo, Water, Nightmare). 0 or 1 = legacy.
 	CelestialExpMult int64
-	// CelestialExpFloorPct is the minimum GetExpApply value for celestial-tier
-	// recipients, as a percent of the unpenalized mob EXP. 0 = legacy (the
-	// level-gap rule may zero the kill).
+	// CelestialExpFloorPct is the minimum GetExpApply value (isExp) for
+	// celestial-tier recipients, as a percent of the mob template EXP — the
+	// isExp GetExpApply returns at ratio 100, before the ×450/(30+lvl), tier
+	// divisor, ×0.6, item bonus and event stages. 100 removes the level-gap
+	// penalty for celestials. 0 = legacy (the level-gap rule may zero the kill).
 	CelestialExpFloorPct int64
 }
 

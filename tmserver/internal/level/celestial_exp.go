@@ -15,13 +15,20 @@ package level
 // floor does not reopen them.
 
 // celestialExpApply is GetExpApply's result for a celestial-tier recipient after
-// the EXP floor: max(isExp, mobExp × FloorPct / 100). mobExp × 100% is what
-// GetExpApply pays at a ratio of 100 (no level-gap penalty), and every later
-// pipeline stage is linear in isExp, so the floor is FloorPct percent of what
-// the whole kill would pay without the penalty. It is applied as a minimum — not
-// only when the penalty yields exactly zero — so the reward never drops at the
-// ~level-203 edge where the ×2−100 rule crosses zero (a mob a level higher
-// paying 1% while one a level lower pays 10% would be inverted). Non-celestial
+// the EXP floor: max(isExp, mobExp × FloorPct / 100).
+//
+// The base of the percent is the mob template EXP (STRUCT_MOB.Exp), which is
+// exactly the isExp GetExpApply returns at ratio 100 (no level-gap penalty).
+// It is NOT the EXP the player sees: the floored isExp still runs through the
+// rest of the pipeline — ×450/(30+lvl+MAX_LEVEL+1), the ÷320 celestial tier
+// divisor, ×0.6, item bonus, Kefra ÷2 and newbie ±15%, then CelestialExpMult —
+// so for a fresh Celestial on default events the paid reward is about
+// mobExp × FloorPct/100 × 0.00083 × mult (Sombra_Novel, 25,950 EXP: 22 at 100%,
+// 220 with ×10). Since every later stage is linear in isExp, the floor is
+// FloorPct percent of what the kill would pay without the level-gap penalty;
+// 100 (the default) removes that penalty for celestials altogether. It is
+// applied as a minimum — not only when the penalty yields exactly zero — so the
+// reward never drops at the ~level-203 edge where the ×2−100 rule crosses zero. Non-celestial
 // tiers and FloorPct <= 0 return isExp unchanged: level.ExpApply itself is not
 // touched, so its own zero guard keeps holding for Mortal/Arch.
 func celestialExpApply(isExp, mobExp int64, classMaster uint8, ev ExpEvents) int64 {
