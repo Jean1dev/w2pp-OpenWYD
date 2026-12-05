@@ -54,3 +54,7 @@ func (t *Tower) Step(now time.Time, enabled bool) TowerAction {
 		return TowerNone
 	}
 }
+
+// Force põe a máquina na fase pedida por um GM (/gm torre, issue #465). O
+// relógio volta a conduzir as transições a partir dela no próximo Step.
+func (t *Tower) Force(phase TowerPhase) { t.phase = phase }

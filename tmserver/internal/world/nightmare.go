@@ -8,6 +8,9 @@ type NightmareCycle struct {
 	Started     bool
 	Finished    bool
 	Admissions  int
+	// Forced marca uma rodada aberta por /gm nightmare abrir (issue #465): ela
+	// segue o próprio OpeningUnix até terminar, ignorando a grade de 20 minutos.
+	Forced bool
 }
 
 // NightmareState holds the three loop-owned cycles (Normal, Mystic, Arcane).

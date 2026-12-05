@@ -190,6 +190,7 @@ type Dispatcher struct {
 	heights         *content.Grid                // baked walkability grid (mob pathfinding)
 	attrs           *content.Grid                // raw AttributeMap (training-grounds bit)
 	now             func() time.Time             // wall clock for calendar-gated guild ops
+	clockOffset     time.Duration                // ajuste do relógio de jogo por GM (/gm hour, issue #465); 0 = hora real
 	tickCount       int                          // loop-only tick counter (affect sweep phase)
 	affectDur       world.AffectDuration         // cast-affect duration tuning (issue #229)
 	serverIndex     int                          // legacy guild id high bits
@@ -332,7 +333,7 @@ func New(cfg Config) *Dispatcher {
 		eventRNG:         rng.NewSeeded(cfg.EventRNGSeed),
 		events:           worldEventState{forceWeather: weatherAuto},
 	}
-	d.events.tower = worldevents.NewTower(20)
+	d.events.tower = worldevents.NewTower(towerDefaultHour)
 	for i := range d.guildZones {
 		d.guildZones[i].Zone = i
 	}
