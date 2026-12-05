@@ -293,6 +293,11 @@ func (d *Dispatcher) attack(w *world.World, s *world.Session, h protocol.Header,
 		}
 		if dmg > 0 {
 			dmg = applyHuntressForceDamage(e, target, tid, dmg)
+			// A montaria adulta viva absorve 1/4 antes do Controle de Mana; no
+			// ataque de jogador ela perde metade do absorvido (_MSG_Attack.cpp:
+			// 1522-1533,1628-1629, issue #456).
+			var mountAbsorbed int
+			dmg, mountAbsorbed = mountAbsorbDamage(target, dmg)
 			dmg = d.applyManaControl(w, e, target, tid, dmg)
 			hpBefore := target.HP
 			target.HP -= int32(dmg)
@@ -300,6 +305,9 @@ func (d *Dispatcher) attack(w *world.World, s *world.Session, h protocol.Header,
 				target.HP = 0
 			}
 			ts := w.Session(tid)
+			if mountAbsorbed > 0 {
+				d.processAdultMount(w, ts, target, mountAbsorbed/2)
+			}
 			// Drop the victim's heal target by the damage, or the regen tick heals
 			// it straight back (_MSG_Attack.cpp:1638-1642).
 			damageReqHp(ts, target, int32(dmg))
