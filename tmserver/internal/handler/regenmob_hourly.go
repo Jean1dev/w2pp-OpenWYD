@@ -174,7 +174,7 @@ func formatTickRegenReply(n int, before, after regenSnapshot) string {
 // do RegenMob (regenMobPlayer com hourly) no próprio personagem do GM, para
 // testar a fome e a incubação da montaria e a volta do PK sem esperar n horas
 // online. O decaimento do Guilty (~8 s) não entra: ele não é o passo horário.
-// O legado não tem esse comando.
+// O legado não tem nada parecido.
 func (d *Dispatcher) gmTickRegen(w *world.World, s *world.Session, rest string) {
 	n, ok := parseTickRegenArgs(rest)
 	if !ok {
