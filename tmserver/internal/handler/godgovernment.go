@@ -31,7 +31,7 @@ func godGovernmentExchange(curKill, pkPoint uint8) (newKill, newPK uint8, ok boo
 }
 
 // godGovernment porta o GODGOVERNMENT: sem 100 abates o NPC fala
-// _NN_MOREKILLPOINT; com eles, a troca, o CreateMob reenviado para quem vê o
+// _NN_MOREKILLPOINT; com os 100, a troca, o CreateMob reenviado para quem vê o
 // jogador (o nick muda de cor pelo MobName[12]) e o SendEmotion(conn, 14, 3).
 // O legado não checa confirm nem distância.
 func (d *Dispatcher) godGovernment(w *world.World, s *world.Session, e, npc *world.Entity) {

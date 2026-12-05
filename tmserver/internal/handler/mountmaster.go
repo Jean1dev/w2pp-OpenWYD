@@ -163,5 +163,5 @@ func (d *Dispatcher) mountMaster(w *world.World, s *world.Session, e, npc *world
 	// função retorna logo (Server.cpp:4639-4643). A cria curada só volta a ser
 	// invocada pelos caminhos que já chamam refreshBabyMountSummon.
 	d.sendEtc(w, s, e)
-	d.log.Info("mount ressurect", "conn", s.Conn, "index", mount.Index, "vit", vit, "price", price)
+	d.log.Info("mount cure", "conn", s.Conn, "index", mount.Index, "vit", vit, "price", price)
 }
