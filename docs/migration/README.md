@@ -24,6 +24,7 @@
 | 8 | [parity-tests.md](parity-tests.md) | **COMPLETO** | golden cases por subsistema, **esquema de fixture** + **harness de replay** (Go), proxy de captura nos 3 links reais, **paridade EXATA de RNG via LCG do MSVC**, matriz de cobertura, dimensionamento estatístico, plano de captura |
 | 9 | [migration-plan.md](migration-plan.md) | **COMPLETO** | NFRs, comparação de stacks + recomendação, sequência, riscos, DoD |
 | 10 | [glossary.md](glossary.md) | **COMPLETO** | termos WYD/PT-BR e do código |
+| — | [flags-legado.md](flags-legado.md) | **COMPLETO** | flags do legado (`TESTSERVER`, `NewbieEventServer`, `DOUBLEMODE`, `FREEEXP`, `DEADPOINT`, `PARTY_DIF`, `isDropItem`, `CityTax`…): valor que o tm-server Go assume e efeito no jogo, para os resultados esperados dos testes (#467) |
 | — | [client-patch-hooks.md](client-patch-hooks.md) | **COMPLETO** | mapa dos hooks/patches da `ClientPatch_v7662.dll` por endereço (checksum off, força-gráficos, SkillDelay, título); 4 pontos de extensão p/ customizar o cliente fechado (ReadMessage/SendChat/UI/SendPack) |
 | — | [web-platform-plan.md](web-platform-plan.md) | **PLANO** | integração da plataforma web (contas, cash, recompensas, loja-web, ranking); web-api + `delivery_queue` (mailbox) preservando o single-owner |
 | — | [npc-editing-plan.md](npc-editing-plan.md) | **PLANO** | edição de NPCs por moderadores via web (aparece/não, posição, itens/preços da loja); overlay em Postgres + hot-reload no loop single-owner |
