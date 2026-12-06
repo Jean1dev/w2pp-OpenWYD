@@ -55,6 +55,13 @@
 ✅ /gm guildname \<id\> \<nome\>: registra o nome de uma guild (issue #131; só em memória — não há fluxo de criação de guild ainda) <br/>
 ✅ /gm guildfame \<id\> \<fama\>: registra a fama de uma guild (issue #131; mesma ferramenta admin-only do legado `+guildfame set`) <br/>
 ✅ /gm kefra \[derrotado|vivo\] (ou defeated/alive): vira o estado do Kefra na hora, sem reiniciar o tmServer (issue #450) — vale para o `/kefra` e o portal do Deserto; "vivo" recria o boss e os geradores vazios como o spawn semanal; sem argumento mostra o estado <br/>
+✅ /gm hour \[status|\<h\[:mm\[:ss\]\]\>|+30m|-2h|reset\] (ou /gm hora): relógio de jogo (issue #465) — põe a hora do dia de jogo, soma/subtrai um ajuste ou volta à hora real; Pesadelos, Pista, Torre, Kefra, dias de guilda e o /hora leem esse relógio. Responde `relogio: qui 24/09/2026 10:02:00 (ajuste -2h0m0s)` <br/>
+✅ /gm day \<dom|seg|ter|qua|qui|sex|sab|0..6\> (ou /gm dia): leva o relógio de jogo para esse dia da semana corrente, mantendo a hora (substitui o `guildday` do legado) <br/>
+✅ /gm nightmare \[status|abrir \<n|m|a\>|fechar \<n|m|a|todos\>\] (ou /gm pesadelo): abre uma rodada agora (entrada por 4 min, mobs aos 4, fim aos 19) sem mexer no relógio, ou encerra a rodada (limpa o mapa e devolve os jogadores) <br/>
+✅ /gm pista \[status|inscricao|abrir|fechar\]: `inscricao` leva o relógio ao minuto 16 da rodada (Uxmal aceita), `abrir` ao início da próxima rodada (entrada nas salas), `fechar` encerra a rodada em curso (saída com prêmios) <br/>
+✅ /gm torre \[status|abrir|fechar|hora \<0..23|reset\>\] (ou /gm tower): abre/encerra a guerra da torre na hora e muda a hora da agenda (`gtorrehour` do legado; reset = 20) <br/>
+✅ /gm castle \[status|abrir \<nível\>|fechar\] (ou /gm castelo): abre a quest Castelo/Zakum para o seu grupo ou encerra a que está em andamento <br/>
+❌ /gm rvr, /gm weekmode, /gm guildday, /gm guildhour: respondem que o sistema (RvR, guerra de cidades) ainda não foi portado <br/>
 
 > `notice` sai como linha de chat prefixada `[GM]` (o pacote de aviso dedicado é
 > UNVERIFIED até uma captura). `ban`/`unban` gravam em `account.is_blocked` — o login

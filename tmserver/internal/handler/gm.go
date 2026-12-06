@@ -74,6 +74,22 @@ func (d *Dispatcher) runGMCommand(w *world.World, s *world.Session, args []byte)
 		d.gmWeather(w, s, rest)
 	case "kefra":
 		d.gmKefra(w, s, rest)
+	case "hour", "hora":
+		d.gmHour(w, s, rest)
+	case "day", "dia":
+		d.gmDay(w, s, rest)
+	case "nightmare", "pesadelo":
+		d.gmNightmare(w, s, rest)
+	case "pista":
+		d.gmPista(w, s, rest)
+	case "torre", "tower":
+		d.gmTorre(w, s, rest)
+	case "castle", "castelo":
+		d.gmCastle(w, s, rest)
+	case "rvr":
+		d.gmNotPorted(w, s, "rvr")
+	case "weekmode", "guildday", "guildhour":
+		d.gmNotPorted(w, s, sub)
 	case "tick":
 		d.gmTickRegen(w, s, rest)
 	default:

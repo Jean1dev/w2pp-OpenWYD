@@ -61,7 +61,7 @@ func runeQuestPeriod(now time.Time) time.Time {
 // (_MSG_Quest.cpp:1313-1395). Checks run in the original order.
 func (d *Dispatcher) uxmal(w *world.World, s *world.Session, e *world.Entity) {
 	d.tickRuneQuest(w)
-	if d.now().In(time.Local).Minute()%20 < runeQuestOpenFrom {
+	if d.gameNow().In(time.Local).Minute()%20 < runeQuestOpenFrom {
 		d.sendClientMessage(w, s, msgRuneQuestBusy)
 		return
 	}
@@ -119,7 +119,7 @@ func (d *Dispatcher) uxmal(w *world.World, s *world.Session, e *world.Entity) {
 // exit 15 minutes in, once per round. The original fires on the exact second;
 // the per-round flags keep a late tick from missing or repeating either step.
 func (d *Dispatcher) tickRuneQuest(w *world.World) {
-	now := d.now()
+	now := d.gameNow()
 	period := runeQuestPeriod(now)
 	elapsed := now.Sub(period)
 	st := w.RuneQuestState()

@@ -17,30 +17,42 @@ func (d *Dispatcher) tickTowerWar(w *world.World) {
 	if d.tickCount%weatherTickPeriod != 0 {
 		return
 	}
-	switch d.events.tower.Step(d.now(), d.expEvents.NewbieEvent) {
+	switch d.events.tower.Step(d.gameNow(), d.expEvents.NewbieEvent) {
 	case worldevents.TowerAnnounce:
 		d.towerNotice(w, "[Torre] A guerra da torre comecara em breve.")
 	case worldevents.TowerStart:
-		d.clearTowerArea(w)
-		d.spawnTower(w)
-		d.towerNotice(w, "[Torre] A guerra da torre comecou.")
+		d.startTowerWar(w)
 	case worldevents.TowerEnd:
-		d.clearTowerArea(w)
-		if owner := d.events.towerOwner; owner != 0 {
-			name := fmt.Sprintf("guilda %d", owner)
-			if info, ok := w.GuildInfo(owner); ok {
-				if info.Name != "" {
-					name = info.Name
-				}
-				if info.Fame > 2_000_000_000-100 {
-					info.Fame = 2_000_000_000
-				} else {
-					info.Fame += 100
-				}
-				w.SetGuildFame(owner, info.Fame)
+		d.endTowerWar(w)
+	}
+}
+
+// startTowerWar abre a guerra da torre: o passo TowerStart do relógio e o
+// "/gm torre abrir" (issue #465).
+func (d *Dispatcher) startTowerWar(w *world.World) {
+	d.clearTowerArea(w)
+	d.spawnTower(w)
+	d.towerNotice(w, "[Torre] A guerra da torre comecou.")
+}
+
+// endTowerWar encerra a guerra e premia a guilda dona: o passo TowerEnd do
+// relógio e o "/gm torre fechar" (issue #465).
+func (d *Dispatcher) endTowerWar(w *world.World) {
+	d.clearTowerArea(w)
+	if owner := d.events.towerOwner; owner != 0 {
+		name := fmt.Sprintf("guilda %d", owner)
+		if info, ok := w.GuildInfo(owner); ok {
+			if info.Name != "" {
+				name = info.Name
 			}
-			d.towerNotice(w, fmt.Sprintf("[Torre] %s venceu a guerra da torre.", name))
+			if info.Fame > 2_000_000_000-100 {
+				info.Fame = 2_000_000_000
+			} else {
+				info.Fame += 100
+			}
+			w.SetGuildFame(owner, info.Fame)
 		}
+		d.towerNotice(w, fmt.Sprintf("[Torre] %s venceu a guerra da torre.", name))
 	}
 }
 
@@ -89,7 +101,7 @@ func (d *Dispatcher) towerKilled(w *world.World, reward, mob *world.Entity) bool
 }
 
 func (d *Dispatcher) persistTowerOwner(w *world.World, owner uint16) {
-	state := world.GuildTowerState{OwnerGuild: owner, UpdatedAtUnix: d.now().Unix()}
+	state := world.GuildTowerState{OwnerGuild: owner, UpdatedAtUnix: d.gameNow().Unix()}
 	d.towerState = state
 	p := w.Persistence()
 	if p == nil {

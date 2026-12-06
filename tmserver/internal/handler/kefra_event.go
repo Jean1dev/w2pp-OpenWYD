@@ -28,7 +28,7 @@ func nextKefraSpawn(now time.Time) time.Time {
 }
 
 func (d *Dispatcher) tickKefra(w *world.World) {
-	now := d.now()
+	now := d.gameNow()
 	st, loaded := w.KefraState()
 	if !loaded {
 		d.loadKefra(w, now)
@@ -72,7 +72,7 @@ func (d *Dispatcher) loadKefra(w *world.World, now time.Time) {
 		return func(w *world.World) {
 			d.kefra.busy = false
 			if err != nil {
-				d.kefra.retryAt = d.now().Add(kefraIOTimeout)
+				d.kefra.retryAt = d.gameNow().Add(kefraIOTimeout)
 				d.log.Error("load kefra state failed; event unavailable", "err", err)
 				return
 			}
@@ -82,7 +82,7 @@ func (d *Dispatcher) loadKefra(w *world.World, now time.Time) {
 }
 
 func (d *Dispatcher) applyKefraState(w *world.World, st world.KefraState) {
-	now := d.now()
+	now := d.gameNow()
 	d.kefra.savedRevision = st.Revision
 	if st.Revision == 0 {
 		st = world.KefraState{Defeated: d.expEvents.KefraLive, NextSpawnUnix: nextKefraSpawn(now).Unix(), Revision: 1}
@@ -117,12 +117,12 @@ func (d *Dispatcher) saveKefra(w *world.World, now time.Time) {
 		return func(w *world.World) {
 			d.kefra.busy = false
 			if err != nil {
-				d.kefra.retryAt = d.now().Add(kefraIOTimeout)
+				d.kefra.retryAt = d.gameNow().Add(kefraIOTimeout)
 				d.log.Error("save kefra state failed; will retry", "revision", st.Revision, "err", err)
 				return
 			}
 			d.kefra.savedRevision = st.Revision
-			d.saveKefra(w, d.now())
+			d.saveKefra(w, d.gameNow())
 		}
 	})
 }
@@ -150,13 +150,13 @@ func (d *Dispatcher) kefraMobKilled(w *world.World, mob *world.Entity) {
 	// A death packet can arrive just after noon but before the timer. Consume
 	// that occurrence while the boss was still alive, so it cannot respawn
 	// again on the very next tick.
-	st = d.advanceKefraSchedule(w, st, d.now())
+	st = d.advanceKefraSchedule(w, st, d.gameNow())
 	if int(mob.GenIndex) == world.KefraBossGenIndex {
 		st.Defeated = true
 		st.Revision++
 		w.SetKefraState(st)
 		d.expEvents.KefraLive = true
-		d.saveKefra(w, d.now())
+		d.saveKefra(w, d.gameNow())
 		return
 	}
 	// MobKilled.cpp:2989 immediately replenishes these generators while alive.
@@ -178,7 +178,7 @@ func (d *Dispatcher) gmKefra(w *world.World, s *world.Session, rest string) {
 		d.sendChatText(w, s, "kefra: estado ainda nao carregado, tente de novo")
 		return
 	}
-	now := d.now()
+	now := d.gameNow()
 	// Consume a weekly boundary that the timer has not processed yet, exactly
 	// like kefraMobKilled, so the next tick cannot undo the GM's choice.
 	st = d.advanceKefraSchedule(w, st, now)

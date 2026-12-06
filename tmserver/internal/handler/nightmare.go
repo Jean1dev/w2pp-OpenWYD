@@ -30,16 +30,19 @@ func nightmareOpening(now time.Time, kind int) time.Time {
 }
 
 func (d *Dispatcher) tickNightmare(w *world.World) {
-	now := d.now()
+	now := d.gameNow()
 	st := w.NightmareState()
 	for kind := range st.Cycles {
 		cycle := &st.Cycles[kind]
 		opening := nightmareOpening(now, kind)
-		// A backward wall-clock correction must not replay a completed cycle.
-		if st.Initialized && opening.Unix() < cycle.OpeningUnix {
+		switch {
+		case cycle.Forced && !cycle.Finished:
+			// Rodada aberta por GM (/gm nightmare abrir, issue #465): segue o
+			// próprio OpeningUnix até o fim, sem ser trocada pela grade.
+		case st.Initialized && opening.Unix() < cycle.OpeningUnix:
+			// A backward wall-clock correction must not replay a completed cycle.
 			continue
-		}
-		if !st.Initialized || opening.Unix() != cycle.OpeningUnix {
+		case !st.Initialized || opening.Unix() != cycle.OpeningUnix:
 			d.clearNightmare(w, kind)
 			// A restart cannot reconstruct a partially admitted round. Only the
 			// next opening crossed by this process becomes available.
@@ -138,7 +141,7 @@ func (d *Dispatcher) useNightmareScroll(w *world.World, s *world.Session, e *wor
 		reject([3]string{"Entrada permitida somente \xe0 Mortais", "Entrada permitida somente \xe0 Archs", "Entrada permitida somente \xe0 Celestiais"}[kind])
 		return
 	}
-	now := d.now()
+	now := d.gameNow()
 	st := w.NightmareState()
 	cycle := &st.Cycles[kind]
 	remaining := cycle.OpeningUnix + 240 - now.Unix()
@@ -228,7 +231,7 @@ func (d *Dispatcher) useNightmareDeed(w *world.World, s *world.Session, e *world
 		return
 	}
 	e.NightmareEntries += 13
-	e.LastNightmareUse = d.now().Unix()
+	e.LastNightmareUse = d.gameNow().Unix()
 	consumeOneItem(&e.Carry[src])
 	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
 	d.sendKefraBalance(w, s, e.NightmareEntries)
@@ -241,7 +244,7 @@ func (d *Dispatcher) nightmareMobKilled(w *world.World, mob *world.Entity) {
 	}
 	st := w.NightmareState()
 	cycle := st.Cycles[kind]
-	now := d.now().Unix()
+	now := d.gameNow().Unix()
 	if !cycle.Available || !cycle.Started || now < cycle.OpeningUnix+240 || now >= cycle.OpeningUnix+19*60 {
 		return
 	}
