@@ -109,11 +109,21 @@ func run(logger *slog.Logger) error {
 		defStatusAddr = ":80"
 	}
 	statusAddr := flag.String("status-addr", defStatusAddr, "HTTP channel-status listen address (serv00.htm); real WYD serves status on :80, separate from the game port. Empty disables")
+	// Legacy flags the port assumes (TESTSERVER, PARTY_DIF, isDropItem, CityTax…):
+	// docs/migration/flags-legado.md (#467).
+	// maxNightmare: legacy maxNightmare (Server.cpp:687, gameconfig 3).
 	maxNightmare := flag.Int("max-nightmare", envInt("W2PP_MAX_NIGHTMARE", 3), "counted Nightmare admissions per map and cycle")
 	kefraEntriesPerScroll := flag.Int("kefra-entries-per-scroll", envInt("W2PP_KEFRA_ENTRIES_PER_SCROLL", 100), "Hall of Kefra entries one sealed scroll grants at the Sobrevivente (legacy 100; servers commonly use 50 or 100)")
 	clientVersion := flag.Int("client-version", envInt("W2PP_CLIENT_VERSION", 7640), "MSG_AccountLogin.ClientVersion the client must send (protocol-spec says 7640; this 7662 'Cavaleiros de Kersef' build sends 12000)")
+	// doubleExp: DOUBLEMODE (Server.cpp:620). The reference gameconfig has
+	// `double 200` (on); the port defaults to off. The portal world-event config
+	// overrides it and newbieEvent on every reload (handler/worldevent.go).
 	doubleExp := flag.Bool("double-exp", envBool("W2PP_DOUBLE_EXP", false), "DOUBLEMODE: double PvE experience (gameconfig double)")
+	// newbieEvent: NewbieEventServer (Server.cpp:617). Only the EXP swing, the
+	// 3/4-HP spawns and the Tower gate are ported; death penalties and the
+	// auto-trade/PK gates ignore it (handler/newbie.go).
 	newbieEvent := flag.Bool("newbie-event", envBool("W2PP_NEWBIE_EVENT", false), "NewbieEventServer: +15% exp and newbie under-100 bonus (gameconfig)")
+	// kefraLive: KefraLive (Server.cpp:705, gameconfig kefrastatus 156).
 	kefraLive := flag.Bool("kefra-live", envBool("W2PP_KEFRA_LIVE", false), "initial Kefra defeated state (true opens city); persisted cycle takes precedence; false halves PvE exp")
 	// Issue #383: a fresh character must reach displayed level 35 in ~15 min on
 	// the training grounds. The measured pace with the plain reward was ~1k exp/min

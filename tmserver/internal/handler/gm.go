@@ -90,6 +90,8 @@ func (d *Dispatcher) runGMCommand(w *world.World, s *world.Session, args []byte)
 		d.gmNotPorted(w, s, "rvr")
 	case "weekmode", "guildday", "guildhour":
 		d.gmNotPorted(w, s, sub)
+	case "tick":
+		d.gmTickRegen(w, s, rest)
 	default:
 		d.log.Warn("gm command: unknown subcommand", "account", s.AccountName, "cmd", sub)
 	}

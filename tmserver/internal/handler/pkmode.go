@@ -168,32 +168,55 @@ func (d *Dispatcher) pkMode(w *world.World, s *world.Session, _ protocol.Header,
 	})
 }
 
-// sweepGuilty is the RegenMob port for Guilty decay + PKPoint recovery
+// sweepGuilty is the RegenMob port for Guilty decay + the hourly step
 // (Server.cpp RegenMob): Guilty ticks down by 1 on each player's ~8s stagger
 // phase (only for currently-connected players — RegenMob never runs for an
 // offline connection, so decay correctly pauses across logout with no extra
-// bookkeeping), and PKPoint recovers +1 toward neutral (75) on a global hourly
-// gate. Unchanged call site (mobai.go Tick()).
+// bookkeeping), and the `% 450` step (PKPoint recovery, egg incubation, mount
+// hunger — regenMobHourly) runs on a global hourly gate. Unchanged call site
+// (mobai.go Tick()).
 func (d *Dispatcher) sweepGuilty(w *world.World) {
 	phase := d.tickCount % guiltyDecayPeriod
-	pkTick := d.tickCount%pkPointRecoverPeriod == 0
+	hourly := d.tickCount%pkPointRecoverPeriod == 0
 	w.ForEachPlayer(func(s *world.Session, e *world.Entity) {
-		if s.Conn%guiltyDecayPeriod == phase && e.Guilty > 0 {
-			e.Guilty--
-			if e.Guilty == 0 {
-				d.broadcastPKState(w, s, e)
-			}
-		}
-		if pkTick && e.PKPoint < pkPointNeutral {
-			e.PKPoint++
-			d.sendChatText(w, s, notifyPKPointDelta(e.PKPoint, 1))
-			// The recovered point changes MobName[12], so the nick has to be
-			// repainted here too — otherwise it keeps the stale color until the
-			// next CreateMob (a relog, or leaving and re-entering someone's view).
-			// Pinned at 0 while Guilty > 0, so nothing to repaint in that case.
-			if !pkGuilty(e) {
-				d.broadcastPKState(w, s, e)
-			}
-		}
+		d.regenMobPlayer(w, s, e, s.Conn%guiltyDecayPeriod == phase, hourly)
 	})
+}
+
+// regenMobPlayer is the per-player body of RegenMob (Server.cpp:4817-4960)
+// that this port runs: decayGuilty is the ~8s Guilty stagger phase, hourly the
+// `!(Unk_2736 % 450)` gate. Shared by the world tick (sweepGuilty) and by
+// "/gm tick regen" (issue #466), which runs only the hourly step.
+//
+// The legacy only calls RegenMob for a living player (ProcessSecMinTimer.cpp:
+// `CurrentScore.Hp > 0 && Mode == USER_PLAY`), so its per-user counter — and
+// with it the hourly step — stands still while the character is dead. The
+// Guilty decay keeps its earlier (unconditional) behaviour here.
+func (d *Dispatcher) regenMobPlayer(w *world.World, s *world.Session, e *world.Entity, decayGuilty, hourly bool) {
+	if decayGuilty && e.Guilty > 0 {
+		e.Guilty--
+		if e.Guilty == 0 {
+			d.broadcastPKState(w, s, e)
+		}
+	}
+	if hourly && e.HP > 0 {
+		d.regenMobHourly(w, s, e)
+	}
+}
+
+// recoverPKPoint is the PKPoint half of the hourly step (Server.cpp:4874-4881):
+// +1 toward neutral (75), never past it, with the _DD_PKPointPlus line.
+func (d *Dispatcher) recoverPKPoint(w *world.World, s *world.Session, e *world.Entity) {
+	if e.PKPoint >= pkPointNeutral {
+		return
+	}
+	e.PKPoint++
+	d.sendChatText(w, s, notifyPKPointDelta(e.PKPoint, 1))
+	// The recovered point changes MobName[12], so the nick has to be
+	// repainted here too — otherwise it keeps the stale color until the
+	// next CreateMob (a relog, or leaving and re-entering someone's view).
+	// Pinned at 0 while Guilty > 0, so nothing to repaint in that case.
+	if !pkGuilty(e) {
+		d.broadcastPKState(w, s, e)
+	}
 }

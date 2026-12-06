@@ -527,6 +527,14 @@ func (d *Dispatcher) useItem(w *world.World, s *world.Session, _ protocol.Header
 		d.refineItem(w, s, e, body, src, vol)
 	case vol == volHpMpPotion:
 		d.useHealPotion(w, s, e, src)
+	case vol == volMountFeed:
+		d.useMountRation(w, s, e, body, src)
+	case vol == volMountCore:
+		d.useMountCore(w, s, e, body, src)
+	case vol == volMountRestorer:
+		d.useMountRestorer(w, s, e, body, src)
+	case vol == volMountCatalyst:
+		d.useMountCatalyst(w, s, e, body, src)
 	case vol >= 173 && vol <= 175:
 		d.useNightmareScroll(w, s, e, src, vol-173)
 	case vol == 212 && e.Carry[src].Index == 5137:
@@ -2493,7 +2501,8 @@ func attackRunOf(e *world.Entity) uint8 {
 	}
 	attack /= 10
 	// A mount takes precedence over boots and uses the max client movement tier.
-	if !e.Equip[mountEquipSlot].Empty() {
+	// Montaria adulta com HP 0 não dá velocidade (Basedef.cpp:4690, issue #456).
+	if mount := e.Equip[mountEquipSlot]; !mount.Empty() && (!isAdultMount(mount) || mountHP(mount) > 0) {
 		return uint8(attack<<4) | mountedMoveSpeed
 	}
 	move := int32(baseAttackRun & 0x0F)
