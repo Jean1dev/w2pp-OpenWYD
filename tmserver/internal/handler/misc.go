@@ -259,6 +259,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.exploitLeader(w, s, e, npc)
 		return
 	}
+	// CURANDEIRO (MOB.Merchant 200, _MSG_Quest.cpp:2717, issue #461): tem
+	// CurrentScore.Merchant 13, então vem antes de qualquer rota do Merchant 13.
+	if isHealerNPC(npc) {
+		d.healer(w, s, e)
+		return
+	}
 	// JEFFI / SHAMA (MOB.Merchant 12 / 13): the Círculo Divino (issue #405,
 	// _MSG_Quest.cpp:514-691).
 	if isJeffiNPC(npc) {
@@ -300,6 +306,18 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 	// UXMAL (MOB.Merchant 72): Pista de Runas registration (_MSG_Quest.cpp:1313).
 	if isUxmalNPC(npc) {
 		d.uxmal(w, s, e)
+		return
+	}
+	// MOUNT_MASTER (MOB.Merchant 58): cura a montaria morta (issue #457,
+	// _MSG_Quest.cpp:171).
+	if isMountMasterNPC(npc) {
+		d.mountMaster(w, s, e, npc, confirm)
+		return
+	}
+	// GODGOVERNMENT (MOB.Merchant 68): abates viram pontos de PK (issue #460,
+	// _MSG_Quest.cpp:2566).
+	if isGodGovernmentNPC(npc) {
+		d.godGovernment(w, s, e, npc)
 		return
 	}
 	d.log.Debug("quest NPC not implemented", "conn", s.Conn, "npc", npcIndex, "merchant", npc.Merchant, "grade", npc.Grade)
