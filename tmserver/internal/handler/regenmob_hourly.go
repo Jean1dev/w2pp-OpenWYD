@@ -18,9 +18,9 @@ import (
 // 2300-2329 (eggLo/eggHi, refine.go) e montaria viva 2330-2389 (filhote
 // 2330-2359, adulta 2360-2389).
 const (
-	mountFeedLo  = babyMountLo // 2330
-	mountFeedHi  = 2390
-	adultMountLo = babyMountHi // 2360
+	mountFeedLo = babyMountLo // 2330
+	mountFeedHi = 2390
+	// adultMountLo (2360) vem de mount_items.go.
 )
 
 // mountFeedPerHour é a ração que a montaria perde por hora. O legado tenta

@@ -652,6 +652,10 @@ func (d *Dispatcher) mobAttack(w *world.World, id int, e, target *world.Entity) 
 		Master:         e.Master,
 	})
 	if dmg > 0 {
+		// A montaria adulta viva absorve 1/4 e, no ataque de mob, perde o
+		// absorvido inteiro (Server.cpp:10030-10039,10114-10115, issue #456).
+		var mountAbsorbed int
+		dmg, mountAbsorbed = mountAbsorbDamage(target, dmg)
 		target.HP -= int32(dmg)
 		if target.HP < 0 {
 			target.HP = 0
@@ -659,6 +663,9 @@ func (d *Dispatcher) mobAttack(w *world.World, id int, e, target *world.Entity) 
 		// Drop the victim's heal target by the damage, or regenPlayers heals it
 		// straight back next tick (ProcessSecMinTimer.cpp:2389-2397).
 		damageReqHp(w.Session(target.ID), target, int32(dmg))
+		if mountAbsorbed > 0 {
+			d.processAdultMount(w, w.Session(target.ID), target, mountAbsorbed)
+		}
 	}
 
 	body := protocol.MsgAttackBody{
