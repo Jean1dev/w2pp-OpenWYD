@@ -122,6 +122,8 @@ const (
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+
+	onlyByWaterScroll = "Requer o uso do Pergaminho da \xc1gua para entrar na Zona Elemental." // _NN_Only_By_Water_Scroll (228)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through

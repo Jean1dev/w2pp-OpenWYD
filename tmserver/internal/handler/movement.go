@@ -232,6 +232,13 @@ func (d *Dispatcher) reqTeleport(w *world.World, s *world.Session, _ protocol.He
 	if e == nil || e.HP <= 0 {
 		return
 	}
+	// _MSG_ReqTeleport.cpp:25-29: the Elemental Zone entrance square opens only
+	// to the Water Scroll, so the legacy refuses it before resolving any
+	// destination (no RNG draw, no gold check).
+	if e.X/4 == 491 && e.Y/4 == 443 {
+		d.sendClientMessage(w, s, onlyByWaterScroll)
+		return
+	}
 	// GetFunc.cpp:1007: the city opens only after the boss is defeated.
 	if e.X&^3 == 2364 && e.Y&^3 == 3924 {
 		st, loaded := w.KefraState()
