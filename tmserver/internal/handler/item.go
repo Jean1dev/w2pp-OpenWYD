@@ -593,6 +593,12 @@ func (d *Dispatcher) useItem(w *world.World, s *world.Session, _ protocol.Header
 		vol >= volWaterNLo && vol <= volWaterNHi,
 		vol >= volWaterALo && vol <= volWaterAHi:
 		d.useWaterScroll(w, s, e, src, vol)
+	case vol == volFireworks:
+		d.useFireworks(w, s, e, src)
+	case vol >= volKingdomContractLo && vol <= volKingdomContractHi:
+		d.useKingdomContract(w, s, e, src, vol)
+	case vol == volSeloDasAlmas:
+		d.useSeloDasAlmas(w, s, e, src)
 	default:
 		// issue #204: do not silently no-op unknown consumables. The client may
 		// optimistically remove them, then the next slot resync (buy/move/save)

@@ -564,9 +564,7 @@ func (d *Dispatcher) grantCarry(w *world.World, s *world.Session, e *world.Entit
 // playUnlockEmote sends the celestial-unlock emotion (MsgMotion 14/3) to the caller
 // and everyone in view (the same emote the client plays on level-up).
 func (d *Dispatcher) playUnlockEmote(w *world.World, s *world.Session) {
-	motion := protocol.EncodeMotion(motionLevelUp, motionLevelUpParm)
-	w.Send(s, protocol.MsgMotion, motion)
-	w.BroadcastInView(s.Conn, protocol.MsgMotion, motion)
+	d.sendEmotion(w, s, motionLevelUp, motionLevelUpParm)
 }
 
 // showChaosPoints handles the /cp command: reports the player's current chaos
