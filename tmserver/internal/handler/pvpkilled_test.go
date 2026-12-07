@@ -29,8 +29,9 @@ func TestPvpExpLoss(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := pvpExpLoss(1, classMasterMortal, tt.victimPKPoint); got != tt.want {
-				t.Errorf("pvpExpLoss(1, mortal, %d) = %d, want %d", tt.victimPKPoint, got, tt.want)
+			// Arch shares the Mortal exp table but not the FREEEXP gate (issue #492).
+			if got := pvpExpLoss(1, classMasterArch, tt.victimPKPoint); got != tt.want {
+				t.Errorf("pvpExpLoss(1, arch, %d) = %d, want %d", tt.victimPKPoint, got, tt.want)
 			}
 		})
 	}
@@ -89,7 +90,7 @@ func pvpKilledWorld(t *testing.T) (*Dispatcher, *world.World, *world.Entity, *wo
 	w := world.New(world.Config{GridDim: 16}, log, nil, d.Handle)
 	killer := &world.Entity{ID: 1, Mode: world.MobUser, Name: "Killer", Level: 50, PKPoint: 75}
 	victim := &world.Entity{
-		ID: 2, Mode: world.MobUser, Name: "Victim", Level: 1, ClassMaster: classMasterMortal,
+		ID: 2, Mode: world.MobUser, Name: "Victim", Level: 1, ClassMaster: classMasterArch,
 		Exp: 10_000, PKPoint: 75,
 	}
 	return d, w, killer, victim
@@ -107,7 +108,7 @@ func TestPvpKilledAppliesAllPenalties(t *testing.T) {
 	d.pvpKilled(w, killer, victim)
 
 	if want := int64(10_000 - 25); victim.Exp != want {
-		t.Errorf("victim.Exp = %d, want %d (25 = pvpExpLoss(1,mortal,60), same x5 bucket as 75)", victim.Exp, want)
+		t.Errorf("victim.Exp = %d, want %d (25 = pvpExpLoss(1,arch,60), same x5 bucket as 75)", victim.Exp, want)
 	}
 	if killer.PKPoint != 75-7 {
 		t.Errorf("killer.PKPoint = %d, want %d (victim.PKPoint=60 ⇒ LostPk=-7)", killer.PKPoint, 75-7)

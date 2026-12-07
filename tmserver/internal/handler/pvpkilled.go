@@ -76,6 +76,7 @@ func (d *Dispatcher) pvpKilled(w *world.World, killer, victim *world.Entity) {
 	if vs != nil {
 		d.broadcastPKState(w, vs, victim)
 	}
+	d.playerDeathAftermath(w, victim)
 }
 
 // mapPKZone reports whether (x,y) lies on map block (1,31), the legacy ZoneUnk
@@ -141,6 +142,10 @@ func (d *Dispatcher) pvpKilledInField(w *world.World, ks, vs *world.Session, kil
 // current and next level, scaled by how chaotic the victim already was, then a
 // flat /6.
 func pvpExpLoss(victimLevel int32, victimClassMaster uint8, victimPKPoint uint8) int64 {
+	// The FREEEXP gate covers PvP deaths too (MobKilled.cpp:3248, issue #492).
+	if freeExpProtected(victimLevel, victimClassMaster) {
+		return 0
+	}
 	nextExp := level.NextLevelExpTier(victimLevel, victimClassMaster)
 	curExp := level.NextLevelExpTier(victimLevel-1, victimClassMaster)
 	alpha := nextExp - curExp
