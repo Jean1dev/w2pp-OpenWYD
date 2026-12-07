@@ -118,6 +118,8 @@ const (
 	notEnoughMoney       = "N\xe3o possui gold suficiente."                // _NN_Not_Enough_Money (113)
 	onlyMerchantSells    = "Pode comprar itens apenas do mercador."        // _NN_Only_Merchant_Sells (112)
 	onlyMerchantBuyYours = "Poss\xedvel vender somente para comerciantes." // _NN_Only_Merchant_Buy_Yours (116)
+	cantSellPotion       = "Po\xe7\xf5es n\xe3o podem ser vendidas."       // _NN_Cant_Sell_Potion (167)
+	cantWhenAutoTrade    = "N\xe3o \xe9 poss\xedvel durante a auto venda." // _NN_CantWhenAutoTrade (170)
 
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
