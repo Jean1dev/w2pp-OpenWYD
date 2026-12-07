@@ -122,6 +122,13 @@ const (
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+
+	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
+	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
+
+	// someoneIsOnQuest has no format verb: the legacy sprintf passes the
+	// occupant's name and count (_MSG_UseItem.cpp:1771) but they never print.
+	someoneIsOnQuest = "Outros jogadores j\xe1 est\xe3o realizando esta quest." // _NN_Someone_is_on_quest (295)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through

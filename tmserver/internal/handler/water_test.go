@@ -295,6 +295,73 @@ func TestWaterOriginBoundaries(t *testing.T) {
 	}
 }
 
+// TestWaterRefusalTexts pins issue #474: each refusal is a MessagePanel with
+// HEADER.ID 0 and the Language.txt text, followed by the scroll sent back
+// unchanged, with no teleport (_MSG_UseItem.cpp:1750-1777).
+func TestWaterRefusalTexts(t *testing.T) {
+	room := waterPositions[1][0]
+	tests := []struct {
+		name  string
+		setup func(d *Dispatcher, w *world.World)
+		want  string
+	}{
+		{"outside entrance and rooms", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 2088, 2098) // Armia
+		}, cantUseThatHere},
+		{"party member", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			w.Entity(1).Leader = 2
+		}, partyLeaderOnly},
+		{"room occupied", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			w.SetEntityPos(2, room[0], room[1])
+		}, someoneIsOnQuest},
+		{"empty room with running timer", func(d *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			d.waterRooms[1][0] = waterRoom{left: 10}
+		}, someoneIsOnQuest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, d, w := startWaterServer(t)
+			a := enterWorldAs(t, addr, "tester")
+			defer a.Close()
+			b := enterWorldAs(t, addr, "tradeb")
+			defer b.Close()
+			drainWaterClient(b)
+			item := world.Item{Index: 777, Effects: [3]world.Effect{{Effect: efAmount, Value: 2}}}
+			runInLoop(t, w, func() {
+				w.SetEntityPos(2, 100, 100)
+				w.Entity(1).Carry[0] = item
+				tt.setup(d, w)
+			})
+			drain(t, a)
+			body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0}
+			send(t, a, protocol.MsgUseItem, body.Encode())
+			expectPanel(t, a, tt.want)
+			ty, slot, ok := readMaybe(t, a)
+			if !ok || ty != protocol.MsgSendItem {
+				t.Fatalf("after panel got %#x ok=%v, want SendItem", ty, ok)
+			}
+			if le16(slot[4:6]) != 777 || slot[7] != 2 {
+				t.Errorf("scroll sent back = %v, want 777 x2", slot)
+			}
+			if ty, _, ok := readMaybe(t, a); ok {
+				t.Errorf("unexpected %#x after refusal", ty)
+			}
+			runInLoop(t, w, func() {
+				e := w.Entity(1)
+				if e.Carry[0] != item {
+					t.Errorf("scroll changed: %+v", e.Carry[0])
+				}
+				if e.X == room[0] && e.Y == room[1] {
+					t.Error("refused use teleported the player")
+				}
+			})
+		})
+	}
+}
+
 func TestWaterBossRNG(t *testing.T) {
 	addr, d, w := startWaterServer(t)
 	c := enterWorld(t, addr)
