@@ -28,7 +28,7 @@ const (
 	NoticeNotConnected                      // whisper target offline
 	NoticeDenyWhisper                       // whisper target blocked whispers
 	NoticeBillingDenied                     // binServer denied entry (expired/blocked)
-	NoticeCargoFull                         // deposit/withdraw would exceed the 2G ceiling
+	NoticeCargoFull                         // a silver bar would exceed the 2G ceiling (cargo deposit/withdraw send cantGetMoreThan2G since issue #485)
 	NoticeReqNotMet                         // equip requirement (level/attributes) not met
 	NoticeCantEatMore                       // _NN_CantEatMore (a buff of this kind is already active)
 	NoticeOtherClassSkill                   // _NN_Cant_Learn_Other_Class_Skill
@@ -109,6 +109,10 @@ func (d *Dispatcher) notify(w *world.World, s *world.Session, n Notice) {
 func (d *Dispatcher) sendClientMessage(w *world.World, s *world.Session, text string) {
 	w.SendTo(s, protocol.Header{Type: protocol.MsgMessagePanel}, protocol.EncodeMessagePanelBody(text))
 }
+
+// Vault gold ceiling (Language.txt, Windows-1252): _MSG_Deposit.cpp:53 and
+// _MSG_Withdraw.cpp:52 refuse a move that would pass 2G with this panel.
+const cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold." // _NN_Cant_get_more_than_2G (273)
 
 // Legacy refusal panels (Release/TMsrv/run/Language.txt), in the table's
 // Windows-1252 bytes like the rest of the legacy string table.
