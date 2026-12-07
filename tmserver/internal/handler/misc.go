@@ -1281,8 +1281,11 @@ func (d *Dispatcher) perzenExchange(w *world.World, s *world.Session, npc *world
 		}
 	}
 	if slot < 0 {
-		// UNVERIFIED: the original SendSay shows "bring item <name>" dialogue; the
-		// _MSG_NPCQuiz/Say wire format is not captured, so we just no-op for now.
+		// The NPC names the item it wants: sprintf(_SN_BRINGITEM,
+		// g_pItemList[npc.Carry[0]].Name) + SendSay(npcIndex)
+		// (Source/Code/TMSrv/_MSG_Quest.cpp:2411-2416), i.e. a MessageChat with the
+		// NPC as speaker. Sent only to the asker, like the other quest-NPC replies.
+		d.sendNPCChatText(w, s, npc.ID, fmt.Sprintf(msgRuneQuestBring, d.itemNames[int(input)]))
 		d.log.Info("perzen: player lacks input item", "conn", s.Conn, "want", input)
 		return
 	}
