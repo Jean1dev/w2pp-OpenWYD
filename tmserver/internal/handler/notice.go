@@ -122,6 +122,8 @@ const (
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+
+	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through
