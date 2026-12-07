@@ -147,6 +147,13 @@ type Config struct {
 	// best-effort Castle/Zakum port disabled.
 	CastleQuests []content.CastleQuest
 
+	// DropItem is the legacy isDropItem gate (_MSG_DropItem.cpp:52-53): when
+	// false — the zero value, matching the reference server's "DropItem 0"
+	// (Server.cpp:686, :1460) — MSG_DropItem is ignored after its guards and the
+	// item stays in the inventory (issue #487). Server-made ground items
+	// (GetItem) are unaffected.
+	DropItem bool
+
 	// EventRNGSeed seeds the dedicated world-event stream (see Dispatcher.eventRNG).
 	// Zero keeps the fixed worldEventRNGSeed, which is what tests want; main.go
 	// passes the wall clock so the weather sequence is not replayed identically

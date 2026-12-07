@@ -121,6 +121,8 @@ const (
 
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
+	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda." // _NN_CantWhenAutoTrade (170), typo as in the table
+
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
 )
 

@@ -83,8 +83,32 @@ func getFrame(t *testing.T, c net.Conn, itemID int32, destPos int) {
 	send(t, c, protocol.MsgGetItem, body.Encode())
 }
 
+// startServerDropItem is a test server with the isDropItem gate on (-drop-item),
+// for the tests that need an item on the floor; the default is off (issue #487).
+func startServerDropItem(t *testing.T, persist world.Persistence) (string, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	d := New(Config{Log: log, DropItem: true})
+	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = w.Serve(ctx, ln); close(done) }()
+	return ln.Addr().String(), func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("server did not stop")
+		}
+	}
+}
+
 func TestDropAndGet(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -102,7 +126,7 @@ func TestDropAndGet(t *testing.T) {
 }
 
 func TestDropBlacklisted(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(508)) // 508 is non-droppable
+	addr, stop := startServerDropItem(t, itemDB(508)) // 508 is non-droppable
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -127,7 +151,7 @@ func TestGetDecayed(t *testing.T) {
 }
 
 func TestGetTooFar(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -145,7 +169,7 @@ func TestGetTooFar(t *testing.T) {
 // TestDupRace proves the atomic claim: two gets of the same ground item ⇒ exactly
 // one CNFGetItem, the other DecayItem (the loop serializes them).
 func TestDupRace(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
