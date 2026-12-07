@@ -333,13 +333,6 @@ func (d *Dispatcher) refineDustReject(w *world.World, s *world.Session, e *world
 	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
 }
 
-// refineReject is shared by refinement-like consumables that still use the
-// placeholder Notice system and are outside issue #317.
-func (d *Dispatcher) refineReject(w *world.World, s *world.Session, e *world.Entity, src int, n Notice) {
-	d.notify(w, s, n)
-	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
-}
-
 // sendSlot pushes one item slot to the client (SendItem).
 func (d *Dispatcher) sendSlot(w *world.World, s *world.Session, place, slot int, it world.Item) {
 	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(place, slot, itemToSel(it)))

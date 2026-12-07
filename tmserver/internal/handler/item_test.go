@@ -2194,21 +2194,68 @@ func startServerAdamantita(t *testing.T, persist world.Persistence, vols, unique
 	}
 }
 
-// TestUseAdamantitaWrongTier rejects an Adamantita family item combined onto a
-// target whose nUnique doesn't match the source's tier: no consumption, the
-// dust-refine-style reject re-syncs the SOURCE slot (refineReject), and the
-// target is left untouched (no resync at all, matching the legacy's SendItem-only-
-// on-the-source behavior for this guard).
+// TestUseAdamantitaWrongTier is the issue #482 regression: a Spinner/Beril/
+// Tectita/Adamantita (Type 0..3) on a target whose nUnique is -1 or buckets to
+// another tier puts the stone back (SendItem) and then sends
+// _NN_Only_Level1_Armor + Type through SendClientMessage (HEADER.ID 0), in the
+// legacy order (_MSG_UseItem.cpp:1132-1136, :1201-1205). The target is untouched.
 func TestUseAdamantitaWrongTier(t *testing.T) {
+	tests := []struct {
+		name    string
+		stone   int16
+		nUnique int
+		want    string
+	}{
+		{"spinner on tier 1", 575, 6, onlyLevelArmor[0]},
+		{"spinner no unique", 575, -1, onlyLevelArmor[0]},
+		{"beril on tier 0", 576, 5, onlyLevelArmor[1]},
+		{"beril no unique", 576, -1, onlyLevelArmor[1]},
+		{"tectita on tier 3", 577, 10, onlyLevelArmor[2]},
+		{"tectita no unique", 577, -1, onlyLevelArmor[2]},
+		{"adamantita on tier 0", 578, 5, onlyLevelArmor[3]},
+		{"adamantita no unique", 578, -1, onlyLevelArmor[3]},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
+			st.Carry[0] = world.Item{Index: tt.stone}
+			st.Carry[1] = world.Item{Index: 900}
+			db.loadResult = st
+			addr, stop := startServerAdamantita(t, db,
+				map[int]int{int(tt.stone): volAdamantita},
+				map[int]int{900: tt.nUnique},
+				map[int]int{900: 2},
+				nil,
+			)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0, DestType: world.ItemPlaceCarry, DestPos: 1}
+			send(t, c, protocol.MsgUseItem, body.Encode())
+
+			src := expect(t, c, protocol.MsgSendItem)
+			if le16(src[2:4]) != 0 || le16(src[4:6]) != uint16(tt.stone) {
+				t.Errorf("source resync = slot %d item %d, want slot 0 item %d (unconsumed)", le16(src[2:4]), le16(src[4:6]), tt.stone)
+			}
+			expectPanel(t, c, tt.want)
+		})
+	}
+}
+
+// TestUseAdamantitaBadGrade: a matching tier whose Grade is outside 1..3 puts
+// the stone back and sends _NN_Cant_Refine_More (_MSG_UseItem.cpp:1195-1199).
+func TestUseAdamantitaBadGrade(t *testing.T) {
 	db := newDB()
 	st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
-	st.Carry[0] = world.Item{Index: 578} // Adamantita, Type = 578-575 = 3
-	st.Carry[1] = world.Item{Index: 900} // target: nUnique buckets to Type 0, not 3
+	st.Carry[0] = world.Item{Index: 575} // Spinner, Type 0
+	st.Carry[1] = world.Item{Index: 900}
 	db.loadResult = st
 	addr, stop := startServerAdamantita(t, db,
-		map[int]int{578: volAdamantita},
+		map[int]int{575: volAdamantita},
 		map[int]int{900: 5}, // bucket 0
-		map[int]int{900: 2},
+		map[int]int{900: 4}, // Grade out of 1..3
 		nil,
 	)
 	defer stop()
@@ -2218,14 +2265,11 @@ func TestUseAdamantitaWrongTier(t *testing.T) {
 	body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0, DestType: world.ItemPlaceCarry, DestPos: 1}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
-	notice := expect(t, c, protocol.MsgMessageBoxOk)
-	if noticeCode(t, notice) != NoticeCantRefineMore {
-		t.Errorf("notice = %d, want NoticeCantRefineMore", noticeCode(t, notice))
-	}
 	src := expect(t, c, protocol.MsgSendItem)
-	if le16(src[2:4]) != 0 || le16(src[4:6]) != 578 {
-		t.Errorf("source resync = slot %d item %d, want slot 0 item 578 (unconsumed)", le16(src[2:4]), le16(src[4:6]))
+	if le16(src[2:4]) != 0 || le16(src[4:6]) != 575 {
+		t.Errorf("source resync = slot %d item %d, want slot 0 item 575", le16(src[2:4]), le16(src[4:6]))
 	}
+	expectPanel(t, c, refineMessageCantMore)
 }
 
 // TestUseAdamantitaMatchingTierConsumes rolls an Adamantita combine on a matching,
