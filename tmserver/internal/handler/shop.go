@@ -153,6 +153,13 @@ func (d *Dispatcher) sell(w *world.World, s *world.Session, _ protocol.Header, p
 	target := int(binary.LittleEndian.Uint16(payload[0:2]))
 	myType := int(int16(binary.LittleEndian.Uint16(payload[2:4])))
 	myPos := int(int16(binary.LittleEndian.Uint16(payload[4:6])))
+	// Selling from the Cargo while a shop is open would pull an item out from
+	// under the shop's listing; the legacy refuses it before any other check
+	// (_MSG_Sell.cpp:38-42). Carry sells stay allowed, as in the legacy.
+	if s.TradeMode != 0 && myType == world.ItemPlaceCargo {
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
+		return
+	}
 	npc := w.Entity(target)
 	e := w.Entity(s.Conn)
 	if e == nil || myType != 1 {

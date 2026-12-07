@@ -38,7 +38,7 @@ func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Heade
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_DropItem.cpp:39-43
 		return
 	}
 
@@ -87,7 +87,7 @@ func (d *Dispatcher) getItem(w *world.World, s *world.Session, _ protocol.Header
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_GetItem.cpp:39-43
 		return
 	}
 
@@ -2588,7 +2588,7 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_TradingItem.cpp:39-43
 		return
 	}
 	var body protocol.MsgTradingItemBody

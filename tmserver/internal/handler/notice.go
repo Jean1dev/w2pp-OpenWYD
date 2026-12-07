@@ -24,7 +24,7 @@ const (
 	NoticeDeletingWait                      // "Deleting Character. wait a moment."
 	NoticeDBError                           // DB call failed
 	NoticeCantDropHere                      // _NN_Cant_Drop_Here
-	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade
+	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade; obsolete since issue #491 (cantWhenAutoTrade text)
 	NoticeNotConnected                      // whisper target offline
 	NoticeDenyWhisper                       // whisper target blocked whispers
 	NoticeBillingDenied                     // binServer denied entry (expired/blocked)
@@ -78,6 +78,10 @@ const (
 	NoticeReinoCapeRequired
 
 	// Personal shop / autotrade (issue #115, _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp).
+	// Since issue #491 the shop itself sends the Language.txt texts (onlyVillage,
+	// notEnoughMoney, cantGetMoreThan2G, noSpaceToTrade, itemSold) instead; the
+	// codes stay so the iota values below them do not shift, and some are still
+	// used by other systems (quest rewards, Sub-Celestial).
 	NoticeOnlyVillage    // _NN_OnlyVillage: a shop can only open inside a village
 	NoticeNotEnoughMoney // _NN_Not_Enough_Money: buyer can't afford the item
 	NoticeCantGetMore2G  // _NN_Cant_get_more_than_2G: seller would exceed the 2G cap
@@ -122,6 +126,17 @@ const (
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+)
+
+// Personal shop (autotrade) texts (Language.txt, Windows-1252), sent through
+// sendClientMessage like _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp do. The
+// "possiível" typo in cantWhenAutoTrade is the legacy table's own. The shop's
+// _NN_OnlyVillage is onlyVillage (healer.go).
+const (
+	noSpaceToTrade    = "N\xe3o h\xe1 espa\xe7o no invent\xe1rio para realizar transa\xe7\xf5es." // _NN_You_Have_No_Space_To_Trade (86)
+	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda."                          // _NN_CantWhenAutoTrade (170)
+	itemSold          = "O item foi vendido."                                                     // _NN_ItemSold (171)
+	cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold."        // _NN_Cant_get_more_than_2G (273)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through
