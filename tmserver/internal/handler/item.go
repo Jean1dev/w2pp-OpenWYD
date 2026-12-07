@@ -912,18 +912,40 @@ func (d *Dispatcher) useRecallScroll(w *world.World, s *world.Session, e *world.
 	d.recall(w, s, e)
 }
 
+// noTeleportTile reports whether (x,y) sits on an AttributeMap tile with bit
+// 0x04 for a player below the GM level: the gate the legacy Gema Estelar and
+// Portal Scroll share with the Foema's Teleporte (_MSG_UseItem.cpp:1371,1433:
+// "map_att & 4 && Level < 1000"). Without a loaded AttributeMap no tile blocks.
+func (d *Dispatcher) noTeleportTile(x, y int16, level int32) bool {
+	return d.attrs != nil && x >= 0 && y >= 0 &&
+		d.attrs.At(int(x)/4, int(y)/4)&attrNoSummon != 0 && level < foemaSummonMaxCasterLvl
+}
+
+// refuseScrollHere is the legacy refusal of the Gema/Portal zone gates:
+// SendClientMessage(_NN_Cant_Use_That_Here) plus SendItem resending the
+// untouched slot, so the client drops its optimistic consume
+// (_MSG_UseItem.cpp:1373-1375,1435-1437).
+func (d *Dispatcher) refuseScrollHere(w *world.World, s *world.Session, e *world.Entity, src int) {
+	d.sendClientMessage(w, s, cantUseThatHere)
+	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+}
+
 // useGemaEstelar consumes a Gema Estelar (EF_VOLATILE 12): records the player's
-// current position as the warp save-point (_MSG_UseItem.cpp:1360-1419). Blocked
-// while standing inside a city's limits, unless the tile is a Pesadelo instance
-// carve-out (legacy goto CanSave) — mirrors the legacy Village/Arena gate, minus
-// the map_att&4 and BASE_GetArena checks: the raw per-tile attribute grid has no
-// runtime query path today and BASE_GetArena's WarArea table has no Go
-// equivalent yet (issue #140 plan), so those two are a deliberate divergence.
+// current position as the warp save-point (_MSG_UseItem.cpp:1360-1419). The
+// legacy order is kept: the Pesadelo segments skip every gate (goto CanSave),
+// then the AttributeMap 0x04 tile, then the guild WarArea (BASE_GetArena) and
+// the city limits (BASE_GetVillage).
 func (d *Dispatcher) useGemaEstelar(w *world.World, s *world.Session, e *world.Entity, src int) {
-	if !inPesadelo(e.X, e.Y) && world.Village(e.X, e.Y) >= 0 {
-		d.notify(w, s, NoticeCantUseHere)
-		w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
-		return
+	if !inPesadelo(e.X, e.Y) {
+		if d.noTeleportTile(e.X, e.Y, e.Level) {
+			d.refuseScrollHere(w, s, e, src)
+			return
+		}
+		if world.Arena(e.X, e.Y) >= 0 || world.Village(e.X, e.Y) >= 0 {
+			d.notify(w, s, NoticeCantUseHere)
+			w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+			return
+		}
 	}
 	e.SaveX, e.SaveY = e.X, e.Y
 	consumeOneItem(&e.Carry[src])
@@ -934,14 +956,19 @@ func (d *Dispatcher) useGemaEstelar(w *world.World, s *world.Session, e *world.E
 // usePortalScroll consumes a Pergaminho de Portal (EF_VOLATILE 13): teleports
 // the player to their saved Gema Estelar point (_MSG_UseItem.cpp:1421-1452).
 // Blocked if the saved point is inside a Pesadelo instance (can't portal into
-// it from outside, mirroring the legacy check), or if no point has ever been
-// saved (SaveX/SaveY still zero — a Go-port guard against teleporting to the
-// map origin; the legacy always has some default via the character's seeded
-// save position).
+// it from outside, mirroring the legacy check), then — in the legacy order —
+// if the player stands on an AttributeMap 0x04 tile (issue #484), or if no
+// point has ever been saved (SaveX/SaveY still zero — a Go-port guard against
+// teleporting to the map origin; the legacy always has some default via the
+// character's seeded save position).
 func (d *Dispatcher) usePortalScroll(w *world.World, s *world.Session, e *world.Entity, src int) {
 	if inPesadelo(e.SaveX, e.SaveY) {
 		d.notify(w, s, NoticeCantUseHere)
 		w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+		return
+	}
+	if d.noTeleportTile(e.X, e.Y, e.Level) {
+		d.refuseScrollHere(w, s, e, src)
 		return
 	}
 	if e.SaveX == 0 && e.SaveY == 0 {
