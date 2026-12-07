@@ -44,20 +44,26 @@ func TestPvpLostPk(t *testing.T) {
 		name                string
 		victimPKPoint       uint8
 		victimGuilty, atWar bool
+		cape                bool
 		want                int
 	}{
-		{"clean victim (max span) hits the -9 floor", 75, false, false, -9},
-		{"max chaos victim (150) still floored at -9", 150, false, false, -9},
-		{"mildly chaotic victim", 20, false, false, -2},
-		{"already-guilty victim costs nothing", 75, true, false, 0},
-		{"guild war costs nothing", 75, false, true, 0},
-		{"very chaotic victim (near-zero span) costs nothing", 1, false, false, 0},
+		{"clean victim (max span) hits the -9 floor", 75, false, false, false, -9},
+		{"max chaos victim (150) still floored at -9", 150, false, false, false, -9},
+		{"mildly chaotic victim", 20, false, false, false, -2},
+		{"already-guilty victim costs nothing", 75, true, false, false, 0},
+		{"guild war costs nothing", 75, false, true, false, 0},
+		{"very chaotic victim (near-zero span) costs nothing", 1, false, false, false, 0},
+		// 548/549 cape: x3 after the clamp, so the floor becomes -27 (issue #494 PK-02).
+		{"cape triples past the -9 floor", 75, false, false, true, -27},
+		{"cape triples a mild loss", 20, false, false, true, -6},
+		{"cape on a guilty victim still costs nothing", 75, true, false, true, 0},
+		{"cape during guild war still costs nothing", 75, false, true, true, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := pvpLostPk(tt.victimPKPoint, tt.victimGuilty, tt.atWar); got != tt.want {
-				t.Errorf("pvpLostPk(%d, guilty=%v, atWar=%v) = %d, want %d",
-					tt.victimPKPoint, tt.victimGuilty, tt.atWar, got, tt.want)
+			if got := pvpLostPk(tt.victimPKPoint, tt.victimGuilty, tt.atWar, tt.cape); got != tt.want {
+				t.Errorf("pvpLostPk(%d, guilty=%v, atWar=%v, cape=%v) = %d, want %d",
+					tt.victimPKPoint, tt.victimGuilty, tt.atWar, tt.cape, got, tt.want)
 			}
 		})
 	}
@@ -200,5 +206,128 @@ func TestGuildsAtWar(t *testing.T) {
 				t.Errorf("guildsAtWar(%d,%d) = %v, want %v", tt.a, tt.b, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestPvpKilledCapeAndKingdoms covers issue #494 end to end in the field branch
+// (the detached test entities sit at (0,0), outside every city/arena): the
+// 548/549 cape on either side triples the killer's CP loss after the -9 clamp
+// (MobKilled.cpp:3329), and a Clan 7 x 8 kill takes the SameClan branch's
+// /-20 rate with no cape multiplier (:3278-3293).
+func TestPvpKilledCapeAndKingdoms(t *testing.T) {
+	tests := []struct {
+		name                   string
+		killerClan, victimClan uint8
+		killerCape, victimCape int16
+		victimPKPoint          uint8
+		victimGuilty           uint8
+		wantKillerPK           uint8
+	}{
+		// PK-02: PK 75 victim with 548 ⇒ -9 x3 = -27 (75 → 48).
+		{"cape 548 on the victim", 0, 0, 0, 548, 75, 0, 48},
+		{"cape 549 on the killer", 0, 0, 549, 0, 75, 0, 48},
+		{"cape on both still only x3", 0, 0, 548, 549, 75, 0, 48},
+		{"other cape does not triple", 0, 0, 545, 0, 75, 0, 66},
+		{"cape against a guilty victim costs nothing", 0, 0, 548, 0, 75, 8, 75},
+		// PK-06: Clan 7 killer, Clan 8 victim PK 50 ⇒ 3*50/-20 = -7 (75 → 68).
+		{"clan 7 kills clan 8", clanHekalotia, clanAkelonia, 0, 0, 50, 0, 68},
+		{"clan 8 kills clan 7", clanAkelonia, clanHekalotia, 0, 0, 50, 0, 68},
+		{"opposite kingdoms clamp at -9", clanHekalotia, clanAkelonia, 0, 0, 75, 0, 66},
+		{"opposite kingdoms ignore the cape", clanHekalotia, clanAkelonia, 548, 548, 75, 0, 66},
+		{"opposite kingdoms vs guilty victim cost nothing", clanHekalotia, clanAkelonia, 0, 0, 75, 8, 75},
+		// Same kingdom is NOT SameClan: field rate 3*50/-25 = -6.
+		{"same kingdom uses the field rate", clanHekalotia, clanHekalotia, 0, 0, 50, 0, 69},
+		{"clan 0 vs clan 8 uses the field rate", 0, clanAkelonia, 0, 0, 50, 0, 69},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, w, killer, victim := pvpKilledWorld(t)
+			killer.Clan, victim.Clan = tt.killerClan, tt.victimClan
+			killer.Equip[capeEquipSlot].Index = tt.killerCape
+			victim.Equip[capeEquipSlot].Index = tt.victimCape
+			victim.PKPoint = tt.victimPKPoint
+			victim.Guilty = tt.victimGuilty
+
+			d.pvpKilled(w, killer, victim)
+
+			if killer.PKPoint != tt.wantKillerPK {
+				t.Errorf("killer.PKPoint = %d, want %d", killer.PKPoint, tt.wantKillerPK)
+			}
+		})
+	}
+}
+
+// TestPvpKilledOppositeKingdomsExpAndStreak checks the rest of SameClan in the
+// field: the victim's pre-death streak inflates the EXP loss by a quarter per
+// kill (MobKilled.cpp:3238-3239); the killer's streak grows and the victim's
+// resets (:3268-3275, :3462-3463).
+func TestPvpKilledOppositeKingdomsExpAndStreak(t *testing.T) {
+	tests := []struct {
+		name                   string
+		killerClan, victimClan uint8
+		victimCurKill          uint8
+		wantExpLoss            int64
+	}{
+		// base 25 (see TestPvpExpLoss); 25 + 4*25/4 = 50.
+		{"opposite kingdoms add the streak bonus", clanHekalotia, clanAkelonia, 4, 50},
+		{"opposite kingdoms without a streak", clanAkelonia, clanHekalotia, 0, 25},
+		{"same kingdom has no streak bonus", clanAkelonia, clanAkelonia, 4, 25},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, w, killer, victim := pvpKilledWorld(t)
+			killer.Clan, victim.Clan = tt.killerClan, tt.victimClan
+			victim.CurKill = tt.victimCurKill
+
+			d.pvpKilled(w, killer, victim)
+
+			if got := 10_000 - victim.Exp; got != tt.wantExpLoss {
+				t.Errorf("EXP loss = %d, want %d", got, tt.wantExpLoss)
+			}
+			if killer.CurKill != 1 || killer.TotKill != 1 || victim.CurKill != 0 {
+				t.Errorf("streaks killer=%d/%d victim=%d, want 1/1 and 0",
+					killer.CurKill, killer.TotKill, victim.CurKill)
+			}
+		})
+	}
+}
+
+// TestPvpFieldExpLoss locks in the SameClan streak bonus and the 30000 cap that
+// follows it (MobKilled.cpp:3238-3242).
+func TestPvpFieldExpLoss(t *testing.T) {
+	tests := []struct {
+		name     string
+		base     int64
+		curKill  uint8
+		sameClan bool
+		want     int64
+	}{
+		{"plain kill", 1000, 10, false, 1000},
+		{"same-clan streak bonus", 1000, 10, true, 3500},
+		{"bonus capped at 30000", 20000, 4, true, 30000},
+		{"plain kill capped at 30000", 125000, 0, false, 30000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := pvpFieldExpLoss(tt.base, tt.curKill, tt.sameClan); got != tt.want {
+				t.Errorf("pvpFieldExpLoss(%d, %d, %v) = %d, want %d", tt.base, tt.curKill, tt.sameClan, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPvpKilledOppositeKingdomsInArenaKeepsKillerStreak guards the arena
+// branch's brace-less `if (SameClan) SetCurKill(target, 0); else ++killer_curkill;`
+// (MobKilled.cpp:3202-3206): across kingdoms the killer's streak does not grow.
+func TestPvpKilledOppositeKingdomsInArenaKeepsKillerStreak(t *testing.T) {
+	d, w, killer, victim := pvpKilledWorld(t)
+	killer.Clan, victim.Clan = clanHekalotia, clanAkelonia
+	killer.CurKill, victim.CurKill = 2, 3
+	victim.X, victim.Y = 150, 4050 // duel arena, map block (1,31)
+
+	d.pvpKilled(w, killer, victim)
+
+	if killer.CurKill != 2 || killer.TotKill != 1 || victim.CurKill != 0 {
+		t.Errorf("streaks killer=%d/%d victim=%d, want 2/1 and 0", killer.CurKill, killer.TotKill, victim.CurKill)
 	}
 }
