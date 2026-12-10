@@ -135,6 +135,7 @@ func run(logger *slog.Logger) error {
 	// fresh Celestial at ~8,000 level-399 kills per level and 0 EXP below ~203.
 	celestialExp := flag.Int("celestial-exp", envInt("W2PP_CELESTIAL_EXP", 10), "EXP multiplier for kill EXP (solo, Water, Nightmare) received by CELESTIAL/CELESTIALCS/SCELESTIAL characters; Mortal/Arch unaffected. 0 or 1 = legacy reward")
 	celestialExpFloor := flag.Int("celestial-exp-floor", envInt("W2PP_CELESTIAL_EXP_FLOOR", 100), "minimum GetExpApply value for celestial tiers, as a percent of the mob template EXP (GetExpApply at ratio 100, i.e. no level-gap penalty); the rest of the pipeline (×450/(430+lvl), ÷320, ×0.6, events, item bonus, -celestial-exp) still applies, so 100 pays every mob as if it were the Celestial's level. Lv39/Lv89 quest gates still give 0. 0 = legacy (mobs below ~lvl 203 give 0)")
+	dropItem := flag.Bool("drop-item", envBool("W2PP_DROP_ITEM", false), "isDropItem: let MSG_DropItem put inventory items on the floor. OFF by default, like the reference gameconfig \"DropItem 0\" (issue #487)")
 	logSends := flag.Bool("log-sends", envBool("W2PP_LOG_SENDS", false), "log every S→C frame (conn/type/id/len) — client-freeze diagnostics (investigacao-freeze-cliente.md); high volume, enable only while reproducing an incident")
 	// Cast-buff duration tuning (issue #229). The legacy formula is
 	// (AffectTime+1)*(100+Special)/100 ticks of 8s, which puts an endgame character
@@ -167,6 +168,7 @@ func run(logger *slog.Logger) error {
 	var itemReqs map[int]content.ItemReq
 	var itemVolatiles, itemPos, itemUnique, itemGrades, itemExtra map[int]int
 	var itemRanges map[int]int16
+	var itemNames map[int]string
 	var combineFamilies map[protocol.Type]handler.CombineFamily
 	var odinCatalog combine.Catalog
 	var spells *content.SkillData
@@ -185,6 +187,7 @@ func run(logger *slog.Logger) error {
 		itemVolatiles, itemPos, itemUnique = items.Volatiles(), items.Positions(), items.Uniques()
 		itemGrades = items.Grades()
 		itemExtra = items.Extras()
+		itemNames = items.Names()
 		itemRanges = items.Ranges()
 		odinCatalog = handler.NewCombineCatalog(items, c.comp)
 		combineFamilies = handler.DefaultCombineFamilies(odinCatalog)
@@ -326,7 +329,7 @@ func run(logger *slog.Logger) error {
 		MaxNightmare:          *maxNightmare,
 		KefraEntriesPerScroll: *kefraEntriesPerScroll,
 		Log:                   logger, ClientVersion: int32(*clientVersion), BaseMobs: baseMobs, SummonMobs: summonMobs, VineMob: vineMob, ItemPrices: itemPrices, ItemEffects: itemEffects, ItemReqs: itemReqs,
-		ItemVolatiles: itemVolatiles, ItemPos: itemPos, ItemUnique: itemUnique, ItemGrades: itemGrades, ItemExtra: itemExtra, Spells: spells, Heights: heights, Attrs: attrs,
+		ItemVolatiles: itemVolatiles, ItemPos: itemPos, ItemUnique: itemUnique, ItemGrades: itemGrades, ItemExtra: itemExtra, ItemNames: itemNames, Spells: spells, Heights: heights, Attrs: attrs,
 		SancRate:         sancRate,
 		ExpEvents:        expEvents,
 		TrainingFieldExp: int64(*trainingFieldExp),
@@ -339,6 +342,7 @@ func run(logger *slog.Logger) error {
 		WorldEvents:      worldEvents,
 		CastleQuests:     castleQuests,
 		EventRNGSeed:     eventSeed,
+		DropItem:         *dropItem,
 		AffectDuration: world.AffectDuration{
 			ScalePct: *affectScalePct,
 			MinTicks: handler.AffectTicksFromSeconds(*affectMinSeconds),

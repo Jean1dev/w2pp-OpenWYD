@@ -62,15 +62,21 @@ func (d *Dispatcher) sendAutoTrade(w *world.World, s *world.Session, _ protocol.
 		d.removeTrade(w, s)
 		return
 	}
-	// Can't open a shop mid-trade or while one is already open.
-	if s.Trade.Active || s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+	// Can't open a shop mid-trade or while one is already open. Mid-trade the
+	// legacy silently cancels the trade on both sides (_MSG_SendAutoTrade.cpp:33-38);
+	// with a shop already open it answers _NN_CantWhenAutoTrade (:40-44).
+	if s.Trade.Active {
+		d.removeTrade(w, s)
+		return
+	}
+	if s.TradeMode != 0 {
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
 		return
 	}
 	village := world.Village(e.X, e.Y)
 	if village < 0 || village > 4 || inAutoTradeForbiddenRect(e.X, e.Y) {
 		d.removeTrade(w, s)
-		d.notify(w, s, NoticeOnlyVillage)
+		d.sendClientMessage(w, s, onlyVillage) // _MSG_SendAutoTrade.cpp:57-69
 		return
 	}
 	var body protocol.MsgSendAutoTradeBody
@@ -211,17 +217,22 @@ func (d *Dispatcher) reqBuy(w *world.World, s *world.Session, _ protocol.Header,
 		d.removeTrade(w, s)
 		return
 	}
+	// Refusals are SendClientMessage panels with the Language.txt texts
+	// (_MSG_ReqBuy.cpp:90-119).
 	if e.Coin < m.Price {
-		d.notify(w, s, NoticeNotEnoughMoney)
+		d.sendClientMessage(w, s, notEnoughMoney)
 		return
 	}
 	if int64(sellerCargo.Coin)+int64(m.Price) > maxCoin {
-		d.notify(w, s, NoticeCantGetMore2G)
+		d.sendClientMessage(w, s, cantGetMoreThan2G)
 		return
 	}
+	// The legacy never reaches this message: its scan stops at MAX_CARRY-4 but
+	// tests i == MAX_CARRY (_MSG_ReqBuy.cpp:107-119). Refusing is the intent and
+	// avoids writing past the active inventory, so the text is sent here.
 	dst := firstFreeTradeSlot(e)
 	if dst < 0 {
-		d.notify(w, s, NoticeNoSpaceToTrade)
+		d.sendClientMessage(w, s, noSpaceToTrade)
 		return
 	}
 
@@ -243,7 +254,7 @@ func (d *Dispatcher) reqBuy(w *world.World, s *world.Session, _ protocol.Header,
 	w.Send(seller, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCargo, cpos, protocol.SelItem{}))
 	w.Send(seller, protocol.MsgUpdateCargoCoin, protocol.EncodeUpdateCargoCoin(sellerCargo.Coin))
 	w.BroadcastInView(targetID, protocol.MsgItemSold, protocol.EncodeStandardParm2(int32(targetID), int32(pos)))
-	d.notify(w, seller, NoticeItemSold)
+	d.sendClientMessage(w, seller, itemSold) // _MSG_ReqBuy.cpp:193
 	d.log.Info("autotrade buy", "buyer", s.Conn, "seller", targetID, "item", cargoItem.Index, "price", m.Price, "tax", imposto)
 }
 

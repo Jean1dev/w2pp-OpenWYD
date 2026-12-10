@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"fmt"
+
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/refine"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
@@ -39,43 +41,50 @@ const (
 	newbieHealBoxAmt        = 20
 )
 
+// CARBUNCLE_WIND (_MSG_Quest.cpp:110, 2365-2396) is the template's MOB.Merchant
+// byte 120: the three Ajudante* of the Campo de Treino (and the unspawned
+// Carbuncle_Wind). It buffs any Mortal or Arch below CurrentScore.Level 100.
 const (
-	newbieHelperSpeedType   = 2
-	newbieHelperSpeedValue  = 20
-	newbieHelperSpeedTime   = 600
-	newbieHelperDamageSkill = 44 // Arma_Mágica (AffectType 9)
-	newbieHelperACSkill     = 43 // Escudo_Mágico (AffectType 11)
-	newbieHelperSkillBuff   = 45 // Toque_de_Athena (AffectType 15)
+	carbuncleMerchant = 120
+	carbuncleMaxLevel = 100 // CurrentScore.Level >= 100 is refused
+	carbuncleDelay    = 400 // SetAffect(conn, skill, 400, 100)
+	carbuncleLevel    = 100
+	mobSkillBarOffset = 796 // STRUCT_MOB.SkillBar[4] (data-formats.md)
+	carbuncleNoSkill  = 255 // an empty SkillBar slot skips its buff
 )
 
-// isNewbieHelperNPC matches the Ajudante variants in Release/TMsrv/run/npc/
-// (Ajudante=41, Ajudante_=43, Ajudante__=44 at template offset 17).
-func isNewbieHelperNPC(npc *world.Entity) bool {
-	if npc == nil || len(npc.Template) <= 17 {
-		return false
-	}
-	switch npc.Template[17] {
-	case 43, 44, 120:
-		return true
-	}
-	return false
+// msgCarbuncleBuffed is _SN_CARBUNCLEMSG (Language.txt 534), formatted with
+// the character name.
+const msgCarbuncleBuffed = "Sente-se mais forte agora %s?"
+
+// carbuncleSkills are the spells the legacy hardcodes per SkillBar slot
+// (Teleporte, Escudo Mágico, Arma Mágica, Toque de Athena). The template's
+// SkillBar value only gates the slot; it is never used as the skill.
+var carbuncleSkills = [4]int{41, 43, 44, 45}
+
+// isCarbuncleNPC reads MOB.Merchant from the template like the legacy npcMerc.
+func isCarbuncleNPC(npc *world.Entity) bool {
+	return npc != nil && len(npc.Template) > 17 && npc.Template[17] == carbuncleMerchant
 }
 
-// newbieHelperBuff grants damage, skill mastery, shield/AC, and movement speed
-// immediately on click without consuming items or advancing quest flags.
-func (d *Dispatcher) newbieHelperBuff(w *world.World, s *world.Session, e, npc *world.Entity) {
-	if e.ClassMaster != classMasterMortal || e.Level >= freeExpLevel {
-		d.sendNPCChatText(w, s, npc.ID, "Apenas mortais iniciantes podem receber esta ajuda.")
+// carbuncleWind is the CARBUNCLE_WIND case. The legacy has no FREEEXP or
+// distance check and never checks confirm; sendAffect follows the other quest
+// buffs here so the client's affect icons refresh with the score.
+func (d *Dispatcher) carbuncleWind(w *world.World, s *world.Session, e, npc *world.Entity) {
+	if (e.ClassMaster != classMasterMortal && e.ClassMaster != classMasterArch) || e.Level >= carbuncleMaxLevel {
+		d.sendNPCChatText(w, s, npc.ID, msgLevelLimit2)
 		return
 	}
-	for _, skillID := range []int{newbieHelperDamageSkill, newbieHelperACSkill, newbieHelperSkillBuff} {
-		d.questAffect(e, skillID, newbieAffectTime, newbieAffectTime)
+	for k, skill := range carbuncleSkills {
+		if len(npc.Template) > mobSkillBarOffset+k && npc.Template[mobSkillBarOffset+k] == carbuncleNoSkill {
+			continue
+		}
+		d.questAffect(e, skill, carbuncleDelay, carbuncleLevel)
 	}
-	e.SetAffect(newbieHelperSpeedType, newbieHelperSpeedValue, newbieHelperSpeedTime, 0, newbieAffectTime, newbieAffectTime, d.affectDur)
 	d.refreshScore(e)
 	d.sendScore(w, s, e)
 	d.sendAffect(w, s, e)
-	d.sendNPCChatText(w, s, npc.ID, "Que a for\xe7a esteja com voc\xea!")
+	d.sendNPCChatText(w, s, npc.ID, fmt.Sprintf(msgCarbuncleBuffed, e.Name))
 }
 
 // newbieStep is one Treinador: the key it asks for and its SendSay /

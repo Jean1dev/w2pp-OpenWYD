@@ -24,11 +24,11 @@ const (
 	NoticeDeletingWait                      // "Deleting Character. wait a moment."
 	NoticeDBError                           // DB call failed
 	NoticeCantDropHere                      // _NN_Cant_Drop_Here
-	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade
+	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade; obsolete since issue #491 (cantWhenAutoTrade text)
 	NoticeNotConnected                      // whisper target offline
 	NoticeDenyWhisper                       // whisper target blocked whispers
 	NoticeBillingDenied                     // binServer denied entry (expired/blocked)
-	NoticeCargoFull                         // deposit/withdraw would exceed the 2G ceiling
+	NoticeCargoFull                         // a silver bar would exceed the 2G ceiling (cargo deposit/withdraw send cantGetMoreThan2G since issue #485)
 	NoticeReqNotMet                         // equip requirement (level/attributes) not met
 	NoticeCantEatMore                       // _NN_CantEatMore (a buff of this kind is already active)
 	NoticeOtherClassSkill                   // _NN_Cant_Learn_Other_Class_Skill
@@ -78,6 +78,10 @@ const (
 	NoticeReinoCapeRequired
 
 	// Personal shop / autotrade (issue #115, _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp).
+	// Since issue #491 the shop itself sends the Language.txt texts (onlyVillage,
+	// notEnoughMoney, cantGetMoreThan2G, noSpaceToTrade, itemSold) instead; the
+	// codes stay so the iota values below them do not shift, and some are still
+	// used by other systems (quest rewards, Sub-Celestial).
 	NoticeOnlyVillage    // _NN_OnlyVillage: a shop can only open inside a village
 	NoticeNotEnoughMoney // _NN_Not_Enough_Money: buyer can't afford the item
 	NoticeCantGetMore2G  // _NN_Cant_get_more_than_2G: seller would exceed the 2G cap
@@ -118,12 +122,32 @@ const (
 	notEnoughMoney       = "N\xe3o possui gold suficiente."                // _NN_Not_Enough_Money (113)
 	onlyMerchantSells    = "Pode comprar itens apenas do mercador."        // _NN_Only_Merchant_Sells (112)
 	onlyMerchantBuyYours = "Poss\xedvel vender somente para comerciantes." // _NN_Only_Merchant_Buy_Yours (116)
+	cantSellPotion       = "Po\xe7\xf5es n\xe3o podem ser vendidas."       // _NN_Cant_Sell_Potion (167)
 
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
+
+	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda." // _NN_CantWhenAutoTrade (170), typo as in the table
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
 
 	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
+
+	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
+	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
+	nightLimited    = "H\xe1 muitos jogadores."                     // _NN_Night_Limited (349)
+
+	// nightmareNoEntries is a literal in _MSG_UseItem.cpp:2792, not a table entry.
+	nightmareNoEntries = "Entrada n\xe3o permitida. Cheque sua quantidade de entradas com o comando /nt" //nolint:misspell // Portuguese legacy text
+)
+
+// Personal shop (autotrade) texts (Language.txt, Windows-1252), sent through
+// sendClientMessage like _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp do. The
+// cantWhenAutoTrade (170) is declared above, with the DropItem texts. The
+// shop's _NN_OnlyVillage is onlyVillage (healer.go).
+const (
+	noSpaceToTrade    = "N\xe3o h\xe1 espa\xe7o no invent\xe1rio para realizar transa\xe7\xf5es." // _NN_You_Have_No_Space_To_Trade (86)
+	itemSold          = "O item foi vendido."                                                     // _NN_ItemSold (171)
+	cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold."        // _NN_Cant_get_more_than_2G (273)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through

@@ -35,8 +35,7 @@ const (
 // drop rolls (gold §2.1 and per-slot item §2.2 using the real g_pDropRate table).
 // The mob's Carry is its loot table.
 //
-// UNVERIFIED / deferred: generic-field party EXP distribution and the
-// _MSG_CNFMobKill kill confirmation. Water Scroll regions use their dedicated
+// UNVERIFIED / deferred: the _MSG_CNFMobKill kill confirmation. Water Scroll regions use their dedicated
 // legacy distribution below.
 func (d *Dispatcher) mobKilled(w *world.World, killer, mob *world.Entity) {
 	// Record the event even if a summon owner disconnected before the kill.
@@ -86,7 +85,7 @@ func (d *Dispatcher) mobKilled(w *world.World, killer, mob *world.Entity) {
 		}
 	}
 
-	// Experience → rewarder (solo). The raw total reaches the client via the attack
+	// Experience → rewarder and its nearby party (grantExp). The raw total reaches the client via the attack
 	// handler's MSG_Attack echo (CurrentExp); grantExp also applies any level-ups.
 	// Clan 4 mobs never award EXP: the legacy wraps the whole distribution in
 	// `MOB.Clan != 4` (MobKilled.cpp:402); gold and drops sit outside that gate.
@@ -244,7 +243,7 @@ func sendDieAction(w *world.World, mob *world.Entity) {
 	sendMobChat(w, mob.ID, gen.DieAction[say])
 }
 
-// grantExp awards solo PvE experience to the killer and applies any resulting
+// grantExp awards general-field PvE experience to the killer and applies any resulting
 // level-ups (captura-wyd-levelup.md, CMob::CheckGetLevel). The gain is
 // GetExpApply-scaled by the attacker↔target level ratio; the total is clamped to
 // the curve ceiling. Each level raises MaxHp/MaxMp by the per-class increment,
@@ -253,19 +252,102 @@ func sendDieAction(w *world.World, mob *world.Entity) {
 // killer's client gets a fresh score and the level-up effect, with the effect also
 // shown to in-view players.
 //
-// UNVERIFIED / deferred: party distribution and the per-level reward items
-// (DoItemLevel).
+// The reward is shared with the killer's party (MobKilled.cpp:405-436,1272):
+// every member alive and within HALFGRID of the killer earns a full share rated
+// at its own level and tier, capped by the killer's GetExpApply and boosted by
+// the killer's item bonus (level.PartyExpReward). Members are visited in the
+// legacy order — the leader's PartyList, then the leader — which only orders
+// the packets: this branch draws no rand().
+//
+// UNVERIFIED / deferred: the per-level reward items (DoItemLevel) and the
+// DayLog/Hold banking (:1386-1408).
 func (d *Dispatcher) grantExp(w *world.World, ks *world.Session, killer, mob *world.Entity) {
+	// UNK_3 gate (:411-419): the attacker's ClassMaster must be 1..MAX_PARTY,
+	// which every real tier (1..5) satisfies.
+	if killer.ClassMaster == 0 || int(killer.ClassMaster) > world.MaxParty {
+		return
+	}
+	// A quest-locked Arch/Celestial killer gets 0 from GetExpApply, so eMob —
+	// and with it every member's share — is 0 (GetFunc.cpp:1030-1047).
 	if archExpLocked(killer) || celestialExpLocked(killer) {
 		return
 	}
-	var gain int64
-	if d.trainingFieldBonus(w, killer, mob) {
-		gain = level.TrainingFieldExpReward(mob.Exp, killer.Level, mob.Level, killer.ClassMaster, d.expBonus(killer), d.fieldExp)
-	} else {
-		gain = level.SoloExpReward(mob.Exp, killer.Level, mob.Level, killer.ClassMaster, d.expBonus(killer), d.expEvents)
+	killerCap := level.KillerExpCap(mob.Exp, killer.Level, mob.Level, killer.ClassMaster, d.expEvents)
+	bonus := d.expBonus(killer)
+	for _, r := range partyExpRecipients(w, ks, killer) {
+		if r.e.HP <= 0 || archExpLocked(r.e) || celestialExpLocked(r.e) {
+			continue
+		}
+		var gain int64
+		if d.trainingFieldBonus(w, r.e, mob) {
+			gain = level.PartyTrainingFieldExpReward(mob.Exp, r.e.Level, mob.Level, r.e.ClassMaster, killerCap, bonus, d.fieldExp)
+		} else {
+			gain = level.PartyExpReward(mob.Exp, r.e.Level, mob.Level, r.e.ClassMaster, killerCap, bonus, d.expEvents)
+		}
+		d.applyMobExp(w, r.s, r.e, gain)
 	}
-	d.applyMobExp(w, ks, killer, gain)
+}
+
+// partyExpRange is HALFGRIDX/HALFGRIDY (Basedef.h): a member shares the kill
+// only while its position is within ±16 tiles of the killer on both axes
+// (MobKilled.cpp:1272).
+const partyExpRange = 16
+
+type expRecipient struct {
+	e *world.Entity
+	s *world.Session // nil for a detached killer; packets are then skipped
+}
+
+// partyExpRecipients lists who may share a general-field kill, in the legacy
+// loop order (MobKilled.cpp:436-442): the leader's PartyList slots, then the
+// leader. Members other than the killer must be connected players in play and
+// within partyExpRange of the killer; summons parked in the PartyList are not
+// players and are skipped. Alive/lock checks stay with the caller.
+//
+// The legacy skips id 0 (`party > 0`) because 0 marks an empty PartyList slot;
+// the killer is appended if the walk never reached it (slot 0, or a stale
+// party link) so a kill never pays less than the solo reward.
+func partyExpRecipients(w *world.World, ks *world.Session, killer *world.Entity) []expRecipient {
+	leader := killer
+	if killer.Leader > 0 {
+		if le := w.Entity(killer.Leader); le != nil && world.IsPlayer(le.ID) {
+			leader = le
+		}
+	}
+	ids := make([]int, 0, world.MaxParty+1)
+	for _, id := range leader.PartyList {
+		if id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	ids = append(ids, leader.ID)
+
+	out := make([]expRecipient, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		if !world.IsPlayer(id) || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if id == killer.ID {
+			out = append(out, expRecipient{e: killer, s: ks})
+			continue
+		}
+		e, s := w.Entity(id), w.Session(id)
+		if e == nil || s == nil || s.Mode != world.UserPlay || !withinPartyExpRange(killer, e) {
+			continue
+		}
+		out = append(out, expRecipient{e: e, s: s})
+	}
+	if !seen[killer.ID] {
+		out = append(out, expRecipient{e: killer, s: ks})
+	}
+	return out
+}
+
+func withinPartyExpRange(killer, e *world.Entity) bool {
+	dx, dy := int(e.X)-int(killer.X), int(e.Y)-int(killer.Y)
+	return dx >= -partyExpRange && dx <= partyExpRange && dy >= -partyExpRange && dy <= partyExpRange
 }
 
 // trainingFieldTopLevel is the first stored level the training grounds refuse
