@@ -403,15 +403,15 @@ soma uma única vez.
 o cliente arrasta a poeira sobre o item e o servidor classifica a ação pelo `EF_VOLATILE` da
 poeira-origem, como qualquer outro uso de item. O `MsgUseItem` já carrega `DestType`/`DestPos`.
 
-São **cinco** caminhos distintos no mesmo handler. Só o primeiro está portado:
+São **cinco** caminhos distintos no mesmo handler. As pedras arcanas não estão portadas (carregam `EF_NOSANC`, então o ramo é inalcançável); os outros três de risco estão em `handler/refine_branches.go` (issue #483):
 
 | caminho | fonte | roll | falha |
 |---|---|---|---|
 | **equipamento padrão** ✅ | `:802-976` | `rand()%100` | só gasta a poeira; item intacto, pity sobe |
-| selados no inventário ⏳ | `:224` | `rand()%115` + fold `-15` | **item destruído** |
-| celestial/HC (+10~+15) ⏳ | `:385` | `rand()%115` + fold | sanc → 0 |
+| selados no inventário ✅ | `:224` | `rand()%115` + fold `> 100 → -15`, `g_pCelestialRate` | **item destruído** |
+| celestial/HC (`EF_MOBTYPE 3`, até +15) ✅ | `:385` | `rand()%115` + fold, `g_pCelestialRate` | sanc → 0 |
 | pedras arcanas (1752-1759) ⏳ | `:514` | `rand()%115` + fold | sanc → 0 |
-| brincos +10~+14 (Lac, slot 8) ⏳ | `:716` | `rand()%100` | **item destruído** |
+| brincos +9~+14 (Lac, slot 8, nPos 256) ✅ | `:716` | `rand()%100 <= 15` | **item destruído** |
 
 > ⚠️ O roll do caminho principal é `rand()%100` puro — **não** é o `rand()%115` com o fold `>= 100 →
 > -15` do combine (§3.1). As duas distribuições são diferentes e não são intercambiáveis.

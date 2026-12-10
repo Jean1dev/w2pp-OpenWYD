@@ -50,8 +50,10 @@ func (d *Dispatcher) deposit(w *world.World, s *world.Session, _ protocol.Header
 		d.sendClientMessage(w, s, cantDepositThatMuch)
 		return
 	}
+	// _MSG_Deposit.cpp:38-53: a vault that would pass 2G gets the
+	// _NN_Cant_get_more_than_2G panel, nothing moves.
 	if int64(cargo.Coin)+int64(coin) > maxCoin {
-		d.notify(w, s, NoticeCargoFull)
+		d.sendClientMessage(w, s, cantGetMoreThan2G)
 		return
 	}
 	e.Coin -= coin
@@ -82,8 +84,10 @@ func (d *Dispatcher) withdraw(w *world.World, s *world.Session, _ protocol.Heade
 		d.sendClientMessage(w, s, cantWithdrawThatMuch)
 		return
 	}
+	// _MSG_Withdraw.cpp:38-52: a character that would pass 2G gets the
+	// _NN_Cant_get_more_than_2G panel, nothing moves.
 	if int64(e.Coin)+int64(coin) > maxCoin {
-		d.notify(w, s, NoticeCargoFull)
+		d.sendClientMessage(w, s, cantGetMoreThan2G)
 		return
 	}
 	e.Coin += coin

@@ -52,6 +52,15 @@ func summonTemplate(name string) []byte {
 	return b
 }
 
+// shippedSummonTemplate is summonTemplate with Score.Merchant 16, as every
+// shipped BaseSummon template carries it (issue #498): a test pet must survive
+// the NonCombatNPC gate the real ones hit.
+func shippedSummonTemplate(name string) []byte {
+	b := summonTemplate(name)
+	b[92+12] = 16 // CurrentScore.Merchant
+	return b
+}
+
 // summonDB is a BM ready to evoke: skill 56 learned (bit 56%24=8), Evocação 60
 // (BaseSpecial[2] → 2 Condors), Int 100 for the stat scaling.
 func summonDB(evocacao int16) *fakeDB {
@@ -76,7 +85,7 @@ func evokeSpell() *content.SkillData {
 // startServerSummon wires a summon-capable server: spells + summon templates +
 // the AI tick (10ms), optionally one extra monster spawned before the loop.
 func startServerSummon(t *testing.T, db world.Persistence, mob []byte, mobX, mobY int16) (string, func(), *atomic.Uint32) {
-	mobs := [][]byte{summonTemplate("Condor")}
+	mobs := [][]byte{shippedSummonTemplate("Condor")}
 	return startServerSummonWith(t, db, evokeSpell(), mobs, mob, mobX, mobY)
 }
 
@@ -168,7 +177,7 @@ func babyMountDB(carry, equip world.Item) *fakeDB {
 
 func babyMountSummons() [][]byte {
 	mobs := make([][]byte, 40)
-	mob := summonTemplate("Porco")
+	mob := shippedSummonTemplate("Porco")
 	binary.LittleEndian.PutUint16(mob[140:], 315) // Equip[0] face; 315+(2330-2330)
 	mobs[10] = mob                                // MountProcess: 2330 - 2320
 	return mobs
@@ -317,7 +326,27 @@ func TestBabyMountSpawnsOnLogin(t *testing.T) {
 	}
 }
 
+// TestBabyMountGrowsWhenPetKillsMob is issue #498: the shipped crias carry
+// Score.Merchant 16 (Porco) or 64 (Dragao), which used to spawn the pet as a
+// NonCombatNPC that never ran its AI, so it never struck and never grew.
 func TestBabyMountGrowsWhenPetKillsMob(t *testing.T) {
+	tests := []struct {
+		name     string
+		merchant byte
+	}{
+		{"zero score merchant", 0},
+		{"shipped Porco score merchant", 16},
+		{"shipped Dragao score merchant", 64},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testBabyMountGrowsWhenPetKillsMob(t, tt.merchant)
+		})
+	}
+}
+
+func testBabyMountGrowsWhenPetKillsMob(t *testing.T, merchant byte) {
+	t.Helper()
 	mount := babyMountItem(2330, 80)
 	mount.Effects[1].Effect = 5
 	mount.Effects[2].Value = 1
@@ -333,7 +362,9 @@ func TestBabyMountGrowsWhenPetKillsMob(t *testing.T) {
 	binary.LittleEndian.PutUint32(mob[cs+24:], 1)
 	binary.LittleEndian.PutUint16(mob[cs+34:], 99)
 
-	addr, stop, clock := startServerSummonWith(t, db, nil, babyMountSummons(), mob, 4, 3)
+	summons := babyMountSummons()
+	summons[10][cs+12] = merchant
+	addr, stop, clock := startServerSummonWith(t, db, nil, summons, mob, 4, 3)
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -616,7 +647,7 @@ func trackPets(t *testing.T, c net.Conn, timeout time.Duration, live map[int]boo
 func summonPartySrv(t *testing.T, db world.Persistence) (string, func()) {
 	t.Helper()
 	addr, stop, _ := startServerSummonTick(t, db, evokeSpell(),
-		[][]byte{summonTemplate("Condor")}, nil, 0, 0, 5*time.Second)
+		[][]byte{shippedSummonTemplate("Condor")}, nil, 0, 0, 5*time.Second)
 	return addr, stop
 }
 
