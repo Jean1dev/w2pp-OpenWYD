@@ -168,6 +168,7 @@ func run(logger *slog.Logger) error {
 	var itemReqs map[int]content.ItemReq
 	var itemVolatiles, itemPos, itemUnique, itemGrades, itemExtra map[int]int
 	var itemRanges map[int]int16
+	var itemNames map[int]string
 	var combineFamilies map[protocol.Type]handler.CombineFamily
 	var odinCatalog combine.Catalog
 	var spells *content.SkillData
@@ -186,6 +187,7 @@ func run(logger *slog.Logger) error {
 		itemVolatiles, itemPos, itemUnique = items.Volatiles(), items.Positions(), items.Uniques()
 		itemGrades = items.Grades()
 		itemExtra = items.Extras()
+		itemNames = items.Names()
 		itemRanges = items.Ranges()
 		odinCatalog = handler.NewCombineCatalog(items, c.comp)
 		combineFamilies = handler.DefaultCombineFamilies(odinCatalog)
@@ -327,7 +329,7 @@ func run(logger *slog.Logger) error {
 		MaxNightmare:          *maxNightmare,
 		KefraEntriesPerScroll: *kefraEntriesPerScroll,
 		Log:                   logger, ClientVersion: int32(*clientVersion), BaseMobs: baseMobs, SummonMobs: summonMobs, VineMob: vineMob, ItemPrices: itemPrices, ItemEffects: itemEffects, ItemReqs: itemReqs,
-		ItemVolatiles: itemVolatiles, ItemPos: itemPos, ItemUnique: itemUnique, ItemGrades: itemGrades, ItemExtra: itemExtra, Spells: spells, Heights: heights, Attrs: attrs,
+		ItemVolatiles: itemVolatiles, ItemPos: itemPos, ItemUnique: itemUnique, ItemGrades: itemGrades, ItemExtra: itemExtra, ItemNames: itemNames, Spells: spells, Heights: heights, Attrs: attrs,
 		SancRate:         sancRate,
 		ExpEvents:        expEvents,
 		TrainingFieldExp: int64(*trainingFieldExp),

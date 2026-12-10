@@ -101,6 +101,10 @@ type Config struct {
 	ItemGrades map[int]int
 	ItemExtra  map[int]int
 
+	// ItemNames maps item index → Name (g_pItemList[].Name, raw Windows-1252), for
+	// NPC lines that quote an item (_SN_BRINGITEM). When nil the name is empty.
+	ItemNames map[int]string
+
 	// SancRate is the dust-refine success table (Common/Settings/SancRate.txt over
 	// the Basedef.cpp defaults; *content.SancRate satisfies it). When nil the
 	// compiled defaults are used, so refine still works without a mounted content
@@ -189,6 +193,7 @@ type Dispatcher struct {
 	itemUnique      map[int]int                  // item index → nUnique (EF_DAMAGEADD gate)
 	itemGrades      map[int]int                  // item index → Grade (ExpBonus)
 	itemExtra       map[int]int                  // item index → Extra (Anct/Adamantita combine result)
+	itemNames       map[int]string               // item index → Name (NPC item lines)
 	sancRate        refine.RateTable             // dust-refine success table (g_pSancRate)
 	expEvents       level.ExpEvents              // global EXP event flags
 	fieldExp        int64                        // training-grounds EXP multiplier (0 = off)
@@ -322,6 +327,7 @@ func New(cfg Config) *Dispatcher {
 		itemUnique:       cfg.ItemUnique,
 		itemGrades:       cfg.ItemGrades,
 		itemExtra:        cfg.ItemExtra,
+		itemNames:        cfg.ItemNames,
 		sancRate:         cfg.SancRate,
 		expEvents:        cfg.ExpEvents,
 		fieldExp:         cfg.TrainingFieldExp,
