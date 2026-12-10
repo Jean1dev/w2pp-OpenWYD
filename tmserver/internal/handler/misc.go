@@ -226,6 +226,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.perzenExchange(w, s, npc)
 		return
 	}
+	// GUARDA_REAL_EVT1 (MOB.Merchant 100, EF_GRADE0 30): Bolsa da Sorte -> Baú
+	// de Runas (issue #462, _MSG_Quest.cpp:2665).
+	if isGuardaRealNPC(npc) {
+		d.guardaReal(w, s, e, npc)
+		return
+	}
 	if npc.Merchant == 23 {
 		d.mestreGrifo(w, s, e, npc)
 		return
