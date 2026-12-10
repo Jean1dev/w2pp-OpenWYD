@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/binary"
+	"net"
 	"testing"
 
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
@@ -234,5 +235,195 @@ func TestAutoTradeOpenRejectsBlacklist(t *testing.T) {
 	send(t, seller, protocol.MsgSendAutoTrade, openShopPayload("Loja", blacklisted, 0, 1000))
 	if ty, _, ok := readMaybe(t, seller); ok {
 		t.Fatalf("blacklisted open produced a %#x frame, want none (shop refused)", ty)
+	}
+}
+
+// readPanel reads frames from c until a MSG_MessagePanel arrives and returns its
+// header and text; it fails if none shows up within a short frame budget.
+func readPanel(t *testing.T, c net.Conn) (protocol.Header, string) {
+	t.Helper()
+	for i := 0; i < 16; i++ {
+		h, p, ok := readMaybeHeader(t, c)
+		if !ok {
+			break
+		}
+		if h.Type == protocol.MsgMessagePanel {
+			return h, cstr(p)
+		}
+	}
+	t.Fatal("no MSG_MessagePanel received")
+	return protocol.Header{}, ""
+}
+
+// TestAutoTradeLegacyTexts (issue #491): every personal-shop refusal, and the
+// seller's sale notice, is the legacy SendClientMessage — a MSG_MessagePanel with
+// HEADER.ID 0 carrying the Language.txt text — not a MessageBoxOk code.
+func TestAutoTradeLegacyTexts(t *testing.T) {
+	const sellItem = int16(1030)
+	const price, tax = int32(1000), int32(5)
+
+	// Seller (tester, conn 1) and buyer (tradeb, conn 2) stand side by side in
+	// Armia unless the case moves the seller.
+	shopDB := func(sellerX, sellerY int16) *fakeDB {
+		db := newDB()
+		db.loads = map[int64]world.CharacterState{
+			7:  {Slot: 0, Name: "Seller", X: sellerX, Y: sellerY, HP: 1000, MaxHP: 1000, Coin: 1000},
+			11: {Slot: 0, Name: "Buyer", X: 2086, Y: 2095, HP: 1000, MaxHP: 1000, Coin: 1_000_000},
+		}
+		var cargo world.CargoState
+		cargo.Items[0] = world.Item{Index: sellItem}
+		db.accounts["tester"].cargo = cargo
+		return db
+	}
+	inArmia := func() *fakeDB { return shopDB(2086, 2093) }
+	openShop := func(t *testing.T, seller net.Conn) {
+		t.Helper()
+		send(t, seller, protocol.MsgSendAutoTrade, openShopPayload("Loja", sellItem, 0, price))
+		readUntil(t, seller, protocol.MsgSendAutoTrade)
+	}
+	buy := func(t *testing.T, buyer net.Conn) {
+		t.Helper()
+		send(t, buyer, protocol.MsgReqBuy, reqBuyPayload(1, 0, sellItem, price, tax))
+	}
+
+	tests := []struct {
+		name string
+		db   func() *fakeDB
+		// act drives the scenario and returns the conn that must get the panel.
+		act  func(t *testing.T, seller, buyer net.Conn) net.Conn
+		want string
+	}{
+		{
+			name: "open outside a village", // _MSG_SendAutoTrade.cpp:64-69
+			db:   func() *fakeDB { return shopDB(2095, 2172) },
+			act: func(t *testing.T, seller, _ net.Conn) net.Conn {
+				send(t, seller, protocol.MsgSendAutoTrade, openShopPayload("Loja", sellItem, 0, price))
+				return seller
+			},
+			want: onlyVillage,
+		},
+		{
+			name: "open inside the forbidden Armia rectangle", // _MSG_SendAutoTrade.cpp:57-62
+			db:   func() *fakeDB { return shopDB(2135, 2148) },
+			act: func(t *testing.T, seller, _ net.Conn) net.Conn {
+				send(t, seller, protocol.MsgSendAutoTrade, openShopPayload("Loja", sellItem, 0, price))
+				return seller
+			},
+			want: onlyVillage,
+		},
+		{
+			name: "open a second shop", // _MSG_SendAutoTrade.cpp:40-44
+			db:   inArmia,
+			act: func(t *testing.T, seller, _ net.Conn) net.Conn {
+				openShop(t, seller)
+				send(t, seller, protocol.MsgSendAutoTrade, openShopPayload("Loja", sellItem, 0, price))
+				return seller
+			},
+			want: cantWhenAutoTrade,
+		},
+		{
+			name: "seller cargo would pass 2G", // _MSG_ReqBuy.cpp:97-103
+			db: func() *fakeDB {
+				db := inArmia()
+				db.accounts["tester"].cargo.Coin = 1_999_999_500
+				return db
+			},
+			act: func(t *testing.T, seller, buyer net.Conn) net.Conn {
+				openShop(t, seller)
+				buy(t, buyer)
+				return buyer
+			},
+			want: cantGetMoreThan2G,
+		},
+		{
+			name: "buyer inventory full", // _MSG_ReqBuy.cpp:107-119
+			db: func() *fakeDB {
+				db := inArmia()
+				b := db.loads[11]
+				for i := 0; i < baseCarrySlots; i++ {
+					b.Carry[i] = world.Item{Index: sellItem}
+				}
+				db.loads[11] = b
+				return db
+			},
+			act: func(t *testing.T, seller, buyer net.Conn) net.Conn {
+				openShop(t, seller)
+				buy(t, buyer)
+				return buyer
+			},
+			want: noSpaceToTrade,
+		},
+		{
+			name: "buyer short of gold", // _MSG_ReqBuy.cpp:90-94
+			db: func() *fakeDB {
+				db := inArmia()
+				b := db.loads[11]
+				b.Coin = price - 1
+				db.loads[11] = b
+				return db
+			},
+			act: func(t *testing.T, seller, buyer net.Conn) net.Conn {
+				openShop(t, seller)
+				buy(t, buyer)
+				return buyer
+			},
+			want: notEnoughMoney,
+		},
+		{
+			name: "drop an item with the shop open", // _MSG_DropItem.cpp:39-43
+			db: func() *fakeDB {
+				db := inArmia()
+				s := db.loads[7]
+				s.Carry[0] = world.Item{Index: sellItem}
+				db.loads[7] = s
+				return db
+			},
+			act: func(t *testing.T, seller, _ net.Conn) net.Conn {
+				openShop(t, seller)
+				dropFrame(t, seller, 0, 2086, 2094)
+				return seller
+			},
+			want: cantWhenAutoTrade,
+		},
+		{
+			name: "sell from the cargo with the shop open", // _MSG_Sell.cpp:38-42
+			db:   inArmia,
+			act: func(t *testing.T, seller, _ net.Conn) net.Conn {
+				openShop(t, seller)
+				body := make([]byte, 8)
+				binary.LittleEndian.PutUint16(body[2:4], world.ItemPlaceCargo)
+				send(t, seller, protocol.MsgSell, body)
+				return seller
+			},
+			want: cantWhenAutoTrade,
+		},
+		{
+			name: "seller told the item sold", // _MSG_ReqBuy.cpp:193
+			db:   inArmia,
+			act: func(t *testing.T, seller, buyer net.Conn) net.Conn {
+				openShop(t, seller)
+				buy(t, buyer)
+				return seller
+			},
+			want: itemSold,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, stop := startServerView(t, tt.db(), world.DefaultGridDim)
+			defer stop()
+			seller := enterWorldAs(t, addr, "tester")
+			defer seller.Close()
+			buyer := enterWorldAs(t, addr, "tradeb")
+			defer buyer.Close()
+			drainRaw(t, seller)
+			drainRaw(t, buyer)
+
+			c := tt.act(t, seller, buyer)
+			h, text := readPanel(t, c)
+			if h.ID != 0 || text != tt.want {
+				t.Fatalf("panel id=%d %q, want id 0 %q", h.ID, text, tt.want)
+			}
+		})
 	}
 }

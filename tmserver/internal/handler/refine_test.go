@@ -484,8 +484,8 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 		}
 		switch ty {
 		case protocol.MsgMessagePanel:
-			if got := cstr(payload); got != refineMessageSuccess {
-				t.Fatalf("panel text = %q, want %q", got, refineMessageSuccess)
+			if got := cstr(payload); got != refineSuccess {
+				t.Fatalf("panel text = %q, want %q", got, refineSuccess)
 			}
 			sawPanel = true
 		case protocol.MsgMessageBoxOk:
@@ -504,8 +504,98 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 	}
 }
 
+// TestRefineTextsReachClientWithID0 guards issue #480: every refinement text
+// is a SendClientMessage panel (_MSG_UseItem.cpp:173-933, SendFunc.cpp:27-43),
+// so it must arrive with HEADER.ID 0 — the 7662 client drops a panel carrying
+// the player's conn (TMScene.cpp:1371) — and with the Language.txt text.
+func TestRefineTextsReachClientWithID0(t *testing.T) {
+	cases := []struct {
+		name   string
+		rates  rateTable
+		dust   int16
+		target world.Item
+		want   string
+	}{
+		{
+			name:   "success (_NN_Refine_Success)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemArmor},
+			want:   "Obteve sucesso na refina\xe7\xe3o.",
+		},
+		{
+			name:   "failure (_NN_Fail_To_Refine)",
+			rates:  alwaysRate(0),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemArmor},
+			want:   "Refina\xe7\xe3o falhou.",
+		},
+		{
+			name:   "Ori on +6 (_NN_Cant_Refine_More)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraOri,
+			target: world.Item{Index: itemArmor, Effects: [3]world.Effect{{Effect: efSanc, Value: 6}}},
+			want:   "Este item n\xe3o pode ser mais refinado.",
+		},
+		{
+			name:   "dust onto a consumable (_NN_Only_To_Equips)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemPoeiraOri},
+			want:   "Poss\xedvel somente com armas e armaduras equipadas.",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
+			st.Carry[0] = world.Item{Index: tt.dust}
+			st.Carry[1] = tt.target
+			db.loadResult = st
+
+			addr, stop := startRefineServerRate(t, db, tt.rates)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			body := protocol.MsgUseItemBody{
+				SourType: world.ItemPlaceCarry, SourPos: 0,
+				DestType: world.ItemPlaceCarry, DestPos: 1,
+			}
+			send(t, c, protocol.MsgUseItem, body.Encode())
+
+			for i := 0; ; i++ {
+				if i > 12 {
+					t.Fatal("no MessagePanel after the refine")
+				}
+				h, payload, ok := readMaybeHeader(t, c)
+				if !ok {
+					t.Fatal("connection closed before the refine text arrived")
+				}
+				if h.Type != protocol.MsgMessagePanel {
+					continue
+				}
+				if h.ID != 0 {
+					t.Fatalf("panel HEADER.ID = %d, want 0 (SendClientMessage)", h.ID)
+				}
+				if got := cstr(payload); got != tt.want {
+					t.Fatalf("panel = %q, want %q", got, tt.want)
+				}
+				return
+			}
+		})
+	}
+}
+
 // startRefineServer is startServerClock with a catalog that classifies the dusts.
 func startRefineServer(t *testing.T, persist world.Persistence) (string, func()) {
+	t.Helper()
+	return startRefineServerRate(t, persist, alwaysRate(100))
+}
+
+// startRefineServerRate is startRefineServer with an injectable SancRate, so a
+// wire test can force the roll to fail.
+func startRefineServerRate(t *testing.T, persist world.Persistence, rates refine.RateTable) (string, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -514,7 +604,7 @@ func startRefineServer(t *testing.T, persist world.Persistence) (string, func())
 	log := slog.New(slog.DiscardHandler)
 	d := New(Config{
 		Log:           log,
-		SancRate:      alwaysRate(100),
+		SancRate:      rates,
 		ItemVolatiles: map[int]int{itemPoeiraOri: volDustOri, itemPoeiraLac: volDustLac},
 	})
 	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
