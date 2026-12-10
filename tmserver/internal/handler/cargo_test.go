@@ -123,15 +123,34 @@ func TestCargoAmountRefusals(t *testing.T) {
 	}
 }
 
-func TestCargoDepositOverflow(t *testing.T) {
-	addr, stop, _ := startServerClock(t, cargoDB(maxCoin, maxCoin, 0, 0))
-	defer stop()
-	c := enterWorld(t, addr)
-	defer c.Close()
+// TestCargoGoldOverflow: a deposit that would push the vault past 2G, or a
+// withdraw that would push the character past it, gets the
+// _NN_Cant_get_more_than_2G panel and moves nothing (_MSG_Deposit.cpp:38-53,
+// _MSG_Withdraw.cpp:38-52).
+func TestCargoGoldOverflow(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		charCoin, cargoCoin int32
+		send                func(*testing.T, net.Conn, int32)
+		coin                int32
+	}{
+		{"deposit-vault-at-2G", maxCoin, maxCoin, depositFrame, 1},
+		{"deposit-vault-near-2G", 10, maxCoin - 1, depositFrame, 2},
+		{"withdraw-char-at-2G", maxCoin, 1, withdrawFrame, 1},
+		{"withdraw-char-near-2G", maxCoin - 1, 5, withdrawFrame, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, stop, _ := startServerClock(t, cargoDB(tc.charCoin, tc.cargoCoin, 0, 0))
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
 
-	depositFrame(t, c, 1) // cargo already at the 2G ceiling
-	if ty, p, ok := readMaybe(t, c); !ok || ty != protocol.MsgMessageBoxOk || noticeCode(t, p) != NoticeCargoFull {
-		t.Errorf("overflow got %#x ok=%v; want cargo-full notice", ty, ok)
+			tc.send(t, c, tc.coin)
+			expectPanel(t, c, cantGetMoreThan2G)
+			if ty, _, ok := readMaybe(t, c); ok {
+				t.Errorf("refused overflow also produced %#x; nothing should move", ty)
+			}
+		})
 	}
 }
 
@@ -185,21 +204,29 @@ const cargoGuardID = world.MaxUser
 // moves pass the proximity gate.
 func startServerCargoGuard(t *testing.T, persist world.Persistence) (string, func()) {
 	t.Helper()
+	return startServerCargoNPC(t, persist, 2, 5, 5)
+}
+
+// startServerCargoNPC spawns one NPC (id cargoGuardID) with the given Merchant
+// byte at (x,y) on a 64-cell grid, so a test can place it out of view or make it
+// a non-cargo NPC.
+func startServerCargoNPC(t *testing.T, persist world.Persistence, merchant uint8, x, y int16) (string, func()) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	d := New(Config{Log: log})
-	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
+	w := world.New(world.Config{GridDim: 64}, log, persist, d.Handle)
 
 	tmpl := make([]byte, 816)
 	copy(tmpl[0:16], "CargoGuard")
-	tmpl[92+12] = 2                                  // CurrentScore.Merchant = cargo guard
+	tmpl[92+12] = merchant                           // CurrentScore.Merchant (2 = cargo guard)
 	binary.LittleEndian.PutUint32(tmpl[92+16:], 100) // MaxHp
 	binary.LittleEndian.PutUint32(tmpl[92+24:], 100) // Hp
-	if id := w.SpawnMob(tmpl, 5, 5); id != cargoGuardID {
-		t.Fatalf("cargo guard spawned as id %d, want %d", id, cargoGuardID)
+	if id := w.SpawnMob(tmpl, x, y); id != cargoGuardID {
+		t.Fatalf("npc spawned as id %d, want %d", id, cargoGuardID)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -308,16 +335,67 @@ func hasItem(items []world.SavedItem, index int16) bool {
 	return false
 }
 
-// TestCargoMoveNoGuard rejects a cargo move when no cargo-guard NPC is referenced
-// (WarpID 0): the proximity gate blocks it and nothing happens.
-func TestCargoMoveNoGuard(t *testing.T) {
-	addr, stop := startServerCargoGuard(t, cargoDB(0, 0, 1100, 0))
-	defer stop()
-	c := enterWorld(t, addr)
-	defer c.Close()
+// TestCargoMoveRefused: a cargo move without a cargo guard in view — WarpID 0,
+// a guard out of view, or another NPC's WarpID — moves nothing and answers the
+// bare signal 412 with ID=ESCENE_FIELD, which closes the client's vault window
+// (_MSG_TradingItem.cpp:45-71).
+func TestCargoMoveRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		merchant uint8
+		x, y     int16
+		warpID   int
+	}{
+		{"no-npc", 2, 5, 5, 0},
+		{"guard-out-of-view", 2, 5 + world.ViewRange + 1, 5, cargoGuardID},
+		{"other-merchant", 1, 5, 5, cargoGuardID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := cargoDB(0, 0, 1100, 0)
+			addr, stop := startServerCargoNPC(t, db, tc.merchant, tc.x, tc.y)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
 
-	tradeItemFrame(t, c, world.ItemPlaceCarry, 0, world.ItemPlaceCargo, 0, 0) // no NPC
-	if ty, _, ok := readMaybe(t, c); ok {
-		t.Errorf("cargo move without guard produced %#x; should be blocked", ty)
+			tradeItemFrame(t, c, world.ItemPlaceCarry, 0, world.ItemPlaceCargo, 0, tc.warpID)
+			h, p, ok := readMaybeHeader(t, c)
+			if !ok || h.Type != protocol.MsgCloseCargo || h.ID != protocol.IDScene || len(p) != 0 {
+				t.Fatalf("refusal = %#x id=%d len=%d ok=%v; want bare signal 412 with ID=ESCENE_FIELD", h.Type, h.ID, len(p), ok)
+			}
+			if ty, _, ok := readMaybe(t, c); ok {
+				t.Errorf("refused cargo move also produced %#x; nothing should move", ty)
+			}
+		})
+	}
+}
+
+// TestCargoMoveRemoteHT: an HT holding skill bit 0x2000 reaches the vault with no
+// cargo guard around (_MSG_TradingItem.cpp:45); the same bit on another class
+// does not.
+func TestCargoMoveRemoteHT(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		class int
+		skill int32
+		want  protocol.Type
+	}{
+		{"ht-with-skill", 3, remoteCargoSkill, protocol.MsgTradingItem},
+		{"ht-without-skill", 3, 0, protocol.MsgCloseCargo},
+		{"bm-with-skill", 2, remoteCargoSkill, protocol.MsgCloseCargo},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := cargoDB(0, 0, 1100, 0)
+			db.loadResult.Class = tc.class
+			db.loadResult.LearnedSkill = tc.skill
+			addr, stop := startServerCargoNPC(t, db, 2, 5+world.ViewRange+1, 5) // guard out of view
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			tradeItemFrame(t, c, world.ItemPlaceCarry, 0, world.ItemPlaceCargo, 0, 0)
+			if ty, _, ok := readMaybe(t, c); !ok || ty != tc.want {
+				t.Fatalf("cargo move answered %#x ok=%v, want %#x", ty, ok, tc.want)
+			}
+		})
 	}
 }

@@ -285,6 +285,15 @@ func (d *Dispatcher) reqTeleport(w *world.World, s *world.Session, _ protocol.He
 	if !ok {
 		return // no teleport tile here
 	}
+	// noatumZone is the g_pGuildZone index of Noatum (the castle zone).
+	const noatumZone = 4
+	// _MSG_ReqTeleport.cpp:34-37: the clan that owns zone 4 (Noatum) jumps to
+	// label_tel, skipping both the gold check and the charge. Parity quirk: the
+	// comparison is a plain equality, so while zone 4 has Clan 0 (no owner)
+	// every clan-0 character also teleports for free.
+	if e.Clan == d.guildZones[noatumZone].Clan {
+		cost = 0
+	}
 	if cost > 0 && cost > e.Coin {
 		d.sendClientMessage(w, s, notEnoughMoney) // _MSG_ReqTeleport.cpp:39-64
 		return
