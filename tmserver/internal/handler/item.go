@@ -1514,7 +1514,7 @@ func (d *Dispatcher) useAdamantita(w *world.World, s *world.Session, e *world.En
 	}
 	grade := d.itemGrades[int(dst.Index)]
 	if grade <= 0 || grade >= 4 {
-		d.adamantitaReject(w, s, e, src, refineMessageCantMore) // _MSG_UseItem.cpp:1195-1199
+		d.adamantitaReject(w, s, e, src, cantRefineMore) // _MSG_UseItem.cpp:1195-1199
 		return
 	}
 

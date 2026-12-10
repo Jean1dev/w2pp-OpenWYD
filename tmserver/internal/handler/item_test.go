@@ -2293,7 +2293,7 @@ func TestUseAdamantitaBadGrade(t *testing.T) {
 	if le16(src[2:4]) != 0 || le16(src[4:6]) != 575 {
 		t.Errorf("source resync = slot %d item %d, want slot 0 item 575", le16(src[2:4]), le16(src[4:6]))
 	}
-	expectPanel(t, c, refineMessageCantMore)
+	expectPanel(t, c, cantRefineMore)
 }
 
 // TestUseAdamantitaMatchingTierConsumes rolls an Adamantita combine on a matching,
