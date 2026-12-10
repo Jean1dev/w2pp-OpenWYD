@@ -734,6 +734,12 @@ func (d *Dispatcher) restart(w *world.World, s *world.Session, _ protocol.Header
 func (d *Dispatcher) recall(w *world.World, s *world.Session, e *world.Entity) {
 	e.QuestFlag = 0
 	rx, ry := world.CitySpawn(int(e.LastCity))
+	// DoRecall (Server.cpp:8522-8526) overrides the city spawn for a Mortal below
+	// FREEEXP: newbies always go back to the Armia newbie area, never to their
+	// last city (issue #493). It reads CurrentScore.Level, which e.Level mirrors.
+	if isNovice(e.ClassMaster, int(e.Level)) {
+		rx, ry = noviceRecallSpawn(w.Rand())
+	}
 	d.doTeleport(w, s, rx, ry)
 }
 
