@@ -320,6 +320,11 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.godGovernment(w, s, e, npc)
 		return
 	}
+	// KINGDOM (MOB.Merchant 26): sair do reino (issue #463, _MSG_Quest.cpp:1128).
+	if isKingdomBrokerNPC(npc) {
+		d.kingdomBroker(w, s, e, int(confirm))
+		return
+	}
 	d.log.Debug("quest NPC not implemented", "conn", s.Conn, "npc", npcIndex, "merchant", npc.Merchant, "grade", npc.Grade)
 }
 

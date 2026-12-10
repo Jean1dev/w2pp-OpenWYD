@@ -150,6 +150,7 @@ func TestMessageTypeValues(t *testing.T) {
 		{"_MSG_UpdateScore (Basedef.h:1824)", MsgUpdateScore, 54 | flagGame2Client | flagClient2Game},
 		{"_MSG_SetHpDam (Basedef.h:2048)", MsgSetHpDam, 138 | flagGame2Client},
 		{"_MSG_SetHpMp (Basedef.h:2023)", MsgSetHpMp, 129 | flagGame2Client},
+		{"_MSG_SetClan (Basedef.h:1736)", MsgSetClan, 147 | flagGame2Client},
 		{"_MSG_SendArchEffect (Basedef.h:2572)", MsgSendArchEffect, 180 | flagGame2Client | flagClient2Game},
 	}
 	for _, tt := range tests {
