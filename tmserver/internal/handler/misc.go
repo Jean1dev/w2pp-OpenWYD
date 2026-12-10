@@ -320,6 +320,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.godGovernment(w, s, e, npc)
 		return
 	}
+	// ZAKUM (MOB.Merchant 30): quem está na quest do Castelo Zakum (issue
+	// #464, _MSG_Quest.cpp:239).
+	if isZakumNPC(npc) {
+		d.zakum(w, s, npc)
+		return
+	}
 	d.log.Debug("quest NPC not implemented", "conn", s.Conn, "npc", npcIndex, "merchant", npc.Merchant, "grade", npc.Grade)
 }
 
