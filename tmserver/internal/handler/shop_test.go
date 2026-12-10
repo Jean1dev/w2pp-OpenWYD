@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/content"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
@@ -41,12 +42,20 @@ type shopNPC struct {
 
 func startServerShopNPC(t *testing.T, persist world.Persistence, prices map[int]int32, vols map[int]int, n shopNPC) (string, func()) {
 	t.Helper()
+	return startServerShopCfg(t, persist, Config{ItemPrices: prices, ItemVolatiles: vols}, n)
+}
+
+// startServerShopCfg starts a shop server from a full handler Config (its Log
+// is replaced by a discarding logger).
+func startServerShopCfg(t *testing.T, persist world.Persistence, cfg Config, n shopNPC) (string, func()) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	d := New(Config{Log: log, ItemPrices: prices, ItemVolatiles: vols})
+	cfg.Log = log
+	d := New(cfg)
 	w := world.New(world.Config{GridDim: n.grid}, log, persist, d.Handle)
 
 	tmpl := make([]byte, 816)
@@ -236,10 +245,16 @@ func TestBuyNegativePriceSilent(t *testing.T) {
 
 func sellFrame(t *testing.T, c net.Conn, targetID, carrySlot int) {
 	t.Helper()
+	sellFrameAt(t, c, targetID, world.ItemPlaceCarry, carrySlot)
+}
+
+// sellFrameAt builds an MSG_Sell for any MyType (0 equip, 1 carry, 2 cargo).
+func sellFrameAt(t *testing.T, c net.Conn, targetID, myType, myPos int) {
+	t.Helper()
 	body := make([]byte, 8)
 	binary.LittleEndian.PutUint16(body[0:2], uint16(targetID))
-	binary.LittleEndian.PutUint16(body[2:4], 1) // MyType = Carry
-	binary.LittleEndian.PutUint16(body[4:6], uint16(carrySlot))
+	binary.LittleEndian.PutUint16(body[2:4], uint16(myType))
+	binary.LittleEndian.PutUint16(body[4:6], uint16(myPos))
 	send(t, c, protocol.MsgSell, body)
 }
 
@@ -293,6 +308,144 @@ func TestShopOnlyMerchantInView(t *testing.T) {
 			}
 			if ty, _, ok := readMaybe(t, c); ok {
 				t.Errorf("refused trade also produced %#x", ty)
+			}
+		})
+	}
+}
+
+// TestSellPotionRefused: an EF_VOLATILE 1 item (the potions) is never bought
+// back; the legacy answers _NN_Cant_Sell_Potion and keeps the item and the gold
+// (_MSG_Sell.cpp:134-140). Issue #486, SH-09.
+func TestSellPotionRefused(t *testing.T) {
+	tests := []struct {
+		name  string
+		vol   int16
+		panel string // "" = the sale goes through
+	}{
+		{name: "potion (volatile 1)", vol: 1, panel: cantSellPotion},
+		{name: "other consumable (volatile 2)", vol: 2},
+		{name: "plain item", vol: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000, Coin: 1000}
+			st.Carry[3] = world.Item{Index: 400}
+			db.loadResult = st
+			cfg := Config{ItemPrices: map[int]int32{400: 400}}
+			if tt.vol != 0 {
+				cfg.ItemEffects = map[int][]content.BaseEffect{400: {{Eff: efVolatile, Val: tt.vol}}}
+			}
+			addr, stop := startServerShopCfg(t, db, cfg, shopNPC{merchant: 1, x: 5, y: 5, grid: 16})
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			sellFrame(t, c, shopNPCID, 3)
+			if tt.panel != "" {
+				expectPanel(t, c, tt.panel)
+				expectSilence(t, c)
+				return
+			}
+			expect(t, c, protocol.MsgSell)
+			etc, _ := readUntil(t, c, protocol.MsgUpdateEtc)
+			if got := int32(le(etc[28:32])); got != 1100 {
+				t.Errorf("gold after sale = %d, want 1100 (400/4)", got)
+			}
+		})
+	}
+}
+
+// TestSellEquipAndPlaces: MyType follows GetItemPointer — 0 sells worn gear
+// (Equip[1..15], SendEquip for slots < 8), 1 the carry; Equip[0] and any other
+// MyType are refused in silence (_MSG_Sell.cpp:50-85,231-232). Issue #486, SH-11.
+func TestSellEquipAndPlaces(t *testing.T) {
+	tests := []struct {
+		name      string
+		myType    int
+		myPos     int
+		sold      bool
+		sendEquip bool
+	}{
+		{name: "worn helmet", myType: world.ItemPlaceEquip, myPos: 1, sold: true, sendEquip: true},
+		{name: "equip slot 13", myType: world.ItemPlaceEquip, myPos: 13, sold: true},
+		{name: "equip face slot 0", myType: world.ItemPlaceEquip, myPos: 0},
+		{name: "equip out of range", myType: world.ItemPlaceEquip, myPos: world.MaxEquip},
+		{name: "carry", myType: world.ItemPlaceCarry, myPos: 3, sold: true},
+		{name: "unknown MyType", myType: 3, myPos: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000, Coin: 1000}
+			st.Equip[0] = world.Item{Index: 1}
+			st.Equip[1] = world.Item{Index: 1161}
+			st.Equip[13] = world.Item{Index: 1161}
+			st.Carry[3] = world.Item{Index: 1161}
+			db.loadResult = st
+			addr, stop := startServerShop(t, db, map[int]int32{1: 400, 1161: 400})
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			sellFrameAt(t, c, shopNPCID, tt.myType, tt.myPos)
+			if !tt.sold {
+				expectSilence(t, c)
+				return
+			}
+			expect(t, c, protocol.MsgSell)
+			item := expect(t, c, protocol.MsgSendItem)
+			if place, slot, idx := int(le16(item[0:2])), int(le16(item[2:4])), le16(item[4:6]); place != tt.myType || slot != tt.myPos || idx != 0 {
+				t.Errorf("cleared slot = place %d slot %d item %d, want place %d slot %d item 0", place, slot, idx, tt.myType, tt.myPos)
+			}
+			etc, before := readUntil(t, c, protocol.MsgUpdateEtc)
+			if tt.sendEquip == (len(before) == 0) {
+				t.Errorf("frames between SendItem and UpdateEtc = %d, want SendEquip %v", len(before), tt.sendEquip)
+			}
+			if got := int32(le(etc[28:32])); got != 1100 {
+				t.Errorf("gold after sale = %d, want 1100", got)
+			}
+		})
+	}
+}
+
+// TestShopWithTradeOpen: buying or selling with a P2P trade open cancels the
+// trade on both sides and trades nothing (_MSG_Buy.cpp:32-43,
+// _MSG_Sell.cpp:32-37). Issue #486, SH-06.
+func TestShopWithTradeOpen(t *testing.T) {
+	tests := []struct {
+		name string
+		sell bool
+	}{
+		{name: "buy"},
+		{name: "sell", sell: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, stop := startServerShop(t, tradeDB(), map[int]int32{1100: 100})
+			defer stop()
+			a := enterWorldAs(t, addr, "tester")
+			defer a.Close()
+			b := enterWorldAs(t, addr, "tradeb")
+			defer b.Close()
+			openTrade(t, a, b, world.Item{}, world.Item{}, 0, 0)
+
+			if tt.sell {
+				sellFrame(t, a, shopNPCID, 0)
+			} else {
+				buyFrame(t, a, shopNPCID, 0, 3)
+			}
+			expectType(t, a, protocol.MsgQuitTrade)
+			expectType(t, b, protocol.MsgQuitTrade)
+			expectSilence(t, a)
+
+			// The trade is gone, so the same request now goes through.
+			if tt.sell {
+				sellFrame(t, a, shopNPCID, 0)
+				expectType(t, a, protocol.MsgSell)
+			} else {
+				buyFrame(t, a, shopNPCID, 0, 3)
+				expectType(t, a, protocol.MsgBuy)
 			}
 		})
 	}

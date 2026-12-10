@@ -57,6 +57,13 @@ func (d *Dispatcher) buy(w *world.World, s *world.Session, _ protocol.Header, pa
 	if s.Mode != world.UserPlay || len(payload) < 6 {
 		return
 	}
+	// A purchase with a P2P trade or a personal shop open tears both down and
+	// buys nothing (_MSG_Buy.cpp:32-43, RemoveTrade on TradeMode / Trade.OpponentID):
+	// gold paid out mid-trade would desync the offer the opponent already saw.
+	if s.Trade.Active || s.TradeMode != 0 {
+		d.removeTrade(w, s)
+		return
+	}
 	target := int(binary.LittleEndian.Uint16(payload[0:2]))
 	npcPos := int(int16(binary.LittleEndian.Uint16(payload[2:4])))
 	myPos := int(int16(binary.LittleEndian.Uint16(payload[4:6])))
@@ -141,24 +148,50 @@ func itemToSel(it world.Item) protocol.SelItem {
 	}
 }
 
-// sell handles _MSG_Sell (0x037A): sell a Carry item to an NPC. Only the plain
+// sell handles _MSG_Sell (0x037A): sell an item to an NPC. Only the plain
 // merchant in view buys (merchantInView), except for a Huntress with the
 // 0x1000 skill, who sells anywhere (_MSG_Sell.cpp:94-95). Sell price =
 // Price/4 (→/2 if >10000, →*2/3 if 5000<x<=10000); no city tax. Credits gold,
-// clears the slot, echoes MSG_Sell + MSG_UpdateEtc. Only MyType=1 (Carry) for now.
+// clears the slot, echoes MSG_Sell + MSG_UpdateEtc. MyType follows
+// GetItemPointer: 0 equip (slots 1..15), 1 carry, 2 cargo (_MSG_Sell.cpp:50-85).
 func (d *Dispatcher) sell(w *world.World, s *world.Session, _ protocol.Header, payload []byte) {
 	if s.Mode != world.UserPlay || len(payload) < 6 {
+		return
+	}
+	// Selling with a P2P trade open cancels it on both sides and sells nothing
+	// (_MSG_Sell.cpp:32-37): the offered item could otherwise be sold for gold
+	// and still be handed over by the trade.
+	if s.Trade.Active {
+		d.removeTrade(w, s)
 		return
 	}
 	target := int(binary.LittleEndian.Uint16(payload[0:2]))
 	myType := int(int16(binary.LittleEndian.Uint16(payload[2:4])))
 	myPos := int(int16(binary.LittleEndian.Uint16(payload[4:6])))
+	// The personal shop sells out of the cargo, so the cargo is off-limits to the
+	// NPC while it is open (_MSG_Sell.cpp:39-43).
+	if s.TradeMode != 0 && myType == world.ItemPlaceCargo {
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
+		return
+	}
 	npc := w.Entity(target)
 	e := w.Entity(s.Conn)
-	if e == nil || myType != 1 {
-		return // only inventory (Carry) sell supported this pass
+	if e == nil {
+		return
 	}
-	if !carrySlotAccessible(e, myPos) {
+	switch myType {
+	case world.ItemPlaceEquip:
+		// Equip[0] is the character's face/body and is never for sale
+		// (_MSG_Sell.cpp:76: sMyPos <= 0 is rejected).
+		if myPos <= 0 || myPos >= world.MaxEquip {
+			return
+		}
+	case world.ItemPlaceCarry, world.ItemPlaceCargo:
+	default:
+		return // _MSG_Sell.cpp:62-66: any other MyType is a malformed packet
+	}
+	item := d.itemSlot(w, s, e, myType, myPos)
+	if item == nil {
 		return
 	}
 	if e.Class != 3 || e.LearnedSkill&0x1000 == 0 {
@@ -166,10 +199,16 @@ func (d *Dispatcher) sell(w *world.World, s *world.Session, _ protocol.Header, p
 			return
 		}
 	}
-	if e.Carry[myPos].Index == 0 {
+	if item.Index == 0 {
 		return
 	}
-	price := d.itemPrices[int(e.Carry[myPos].Index)]
+	// Consumables (EF_VOLATILE 1: the potions) are never bought back by an NPC
+	// (_MSG_Sell.cpp:134-140).
+	if d.itemAbility(*item, efVolatile) == 1 {
+		d.sendClientMessage(w, s, cantSellPotion)
+		return
+	}
+	price := d.itemPrices[int(item.Index)]
 	sp := price / 4
 	if sp > 10000 {
 		sp /= 2
@@ -177,10 +216,15 @@ func (d *Dispatcher) sell(w *world.World, s *world.Session, _ protocol.Header, p
 		sp = 2 * sp / 3
 	}
 	e.Coin += sp
-	e.Carry[myPos] = world.Item{}
-	d.log.Info("sell ok", "conn", s.Conn, "slot", myPos, "gain", sp, "gold", e.Coin)
+	*item = world.Item{}
+	d.log.Info("sell ok", "conn", s.Conn, "type", myType, "slot", myPos, "gain", sp, "gold", e.Coin)
 	w.SendTo(s, protocol.Header{Type: protocol.MsgSell, ID: protocol.IDScene}, payload)
 	// Clear the sold slot on the client (sIndex 0) + refresh gold.
-	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, myPos, protocol.SelItem{}))
+	d.sendSlot(w, s, myType, myPos, world.Item{})
+	// Selling worn gear (Equip[1..7]) changes the visible model and the score,
+	// so the legacy re-sends the equipment (_MSG_Sell.cpp:81-82,231-232).
+	if myType == world.ItemPlaceEquip && myPos < 8 {
+		d.refreshEquip(w, s, e)
+	}
 	d.sendEtc(w, s, e)
 }

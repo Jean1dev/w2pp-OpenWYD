@@ -371,6 +371,7 @@ func (d *Dispatcher) attack(w *world.World, s *world.Session, h protocol.Header,
 				if ts := w.Session(tid); ts != nil {
 					d.sendClientMessage(w, ts, inArenaNoExpLoss)
 				}
+				d.playerDeathAftermath(w, target)
 			} else {
 				d.pvpKilled(w, e, target)
 			}

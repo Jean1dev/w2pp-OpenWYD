@@ -132,6 +132,14 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 		return
 	}
 
+	// Destination locks (issue #481), before any rand() so the RNG stream of a
+	// refused refine is untouched. The tintura conversion above stays ahead of
+	// them: it has no legacy source and tinturas are used from the inventory.
+	if msg := d.refineDestRefusal(*dst, int(body.DestType), int(body.DestPos), vol); msg != "" {
+		d.refineDustReject(w, s, e, src, msg)
+		return
+	}
+
 	// A dust only refines equipment: a target that is itself a consumable (which
 	// includes dragging a dust onto another dust) is refused (:178).
 	//
@@ -140,18 +148,18 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	// EF_VOLATILE is a catalog property — no minted item carries it as an instance
 	// effect — so the two agree in practice.
 	if d.itemVolatiles[int(dst.Index)] != 0 {
-		d.refineDustReject(w, s, e, src, refineMessageOnlyEquipment)
+		d.refineDustReject(w, s, e, src, onlyToEquips)
 		return
 	}
 	if d.itemAbility(*dst, efNoSanc) != 0 {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 
 	level := refine.Level(*dst)
 	// Ori cannot touch an item already at +6 or above (:203).
 	if vol == volDustOri && level >= oriMaxSanc {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 	// The sealed, celestial and +9..+14 earring branches come before the +9 wall
@@ -163,7 +171,7 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	// (it becomes +11); +11 and up are refused (:802, where the legacy compares
 	// against the REF_11 sentinel).
 	if level == lacMaxSanc || level >= sancHardCap || (level >= lacMaxSanc && dst.Index == item769) {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 
@@ -175,7 +183,7 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	// A never-refined item has nowhere to store a level yet. When all three effect
 	// slots hold real effects the legacy refuses to refine the item at all (:814).
 	if level == 0 && !refine.Bootstrap(dst) {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 
@@ -185,7 +193,7 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	// UNVERIFIED: the legacy reads BaseScore.Level here; the Entity only carries
 	// CurrentScore.Level. They differ only via EF_LEVEL gear, never near 999.
 	if isEgg(*dst) && e.Level < incuLevelExempt && itemInstanceAbility(*dst, efIncuDelay) > 0 {
-		d.refineDustReject(w, s, e, src, refineMessageIncubationWait)
+		d.refineDustReject(w, s, e, src, incuWaitMore)
 		return
 	}
 
@@ -212,13 +220,71 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	d.refineFail(w, s, e, t, src, anvil, level, pity)
 }
 
+// Equip slots 12..14 hold the mount and its neighbours; a dust only refines
+// there the items the legacy names, plus mount eggs (_MSG_UseItem.cpp:336).
+const (
+	refineEquipFirstLocked = 12
+	refineEquipLastLocked  = 14
+	item753                = 753
+	item1726               = 1726
+)
+
+// isSealedRefinable reports the sealed items the legacy refines from the
+// inventory, on their own branch (_MSG_UseItem.cpp:198-199).
+func isSealedRefinable(it world.Item) bool {
+	i := it.Index
+	return i >= 1234 && i <= 1237 || i >= 1369 && i <= 1372 || i >= 1519 && i <= 1522 ||
+		i >= 1669 && i <= 1672 || i >= 1901 && i <= 1910 || i == 1714
+}
+
+// refineDestRefusal reproduces the destination locks of the dust refine
+// (_MSG_UseItem.cpp:169-345) and returns the refusal text, or "" when the dust
+// may go on. A dust only refines Equip[1..11] (and a few items in 12..14): the
+// inventory, the cargo, the face (Equip[0]) and the rest of 12..14 get
+// _NN_Only_To_Equips and the dust back.
+//
+// The inventory branch checks EF_VOLATILE, EF_NOSANC and Ori at +6 before its
+// sealed-only test (:178-207), so those keep their own messages there.
+func (d *Dispatcher) refineDestRefusal(dst world.Item, place, slot, vol int) string {
+	switch place {
+	case world.ItemPlaceCarry:
+		if d.itemVolatiles[int(dst.Index)] != 0 {
+			return onlyToEquips
+		}
+		if d.itemAbility(dst, efNoSanc) != 0 || (vol == volDustOri && refine.Level(dst) >= oriMaxSanc) {
+			return cantRefineMore
+		}
+		if isSealedRefinable(dst) {
+			// UNVERIFIED parity: the sealed items have their own branch
+			// (:224-330: rand()%115 with the -15 fold, g_pCelestialRate, and
+			// BASE_ClearItem on failure), deferred to issue #483. Until then they
+			// fall through to the standard path below, which rolls rand()%100 and
+			// never destroys them.
+			return ""
+		}
+		return onlyToEquips // :332
+	case world.ItemPlaceEquip:
+		if slot == 0 {
+			return onlyToEquips // the face (:336)
+		}
+		if slot >= refineEquipFirstLocked && slot <= refineEquipLastLocked &&
+			dst.Index != item753 && dst.Index != item769 && dst.Index != item1726 && !isEgg(dst) {
+			return onlyToEquips
+		}
+		return ""
+	default:
+		// Cargo, or any other place: the legacy's `|| m->DestType` (:336).
+		return onlyToEquips
+	}
+}
+
 // refineTintura converts a tintura into its matching Feijão Mágico. This is a
 // deterministic conversion, not a success-rate roll — tinturas carry no
 // EF_SANC to roll against, and no legacy source for this branch exists (see
 // game-rules.md §3.6.1); it's a migration design decision, not a port.
 func (d *Dispatcher) refineTintura(w *world.World, s *world.Session, e *world.Entity, dst *world.Item, body protocol.MsgUseItemBody, src int) {
 	dst.Index = int16(magicBeanBase + (int(dst.Index) - tinturaLo))
-	d.sendRefineMessage(w, s, refineMessageSuccess)
+	d.refineMessage(w, s, refineSuccess)
 	d.sendSlot(w, s, int(body.DestType), int(body.DestPos), *dst)
 	d.sendRefineMotion(w, s, e.ID, refineMotionSuccess, refineMotionSuccessParm)
 	consumeOneItem(&e.Carry[src])
@@ -256,7 +322,7 @@ func (d *Dispatcher) refineSucceed(w *world.World, s *world.Session, e *world.En
 
 	d.refreshScore(e)
 	d.sendScore(w, s, e)
-	d.sendRefineMessage(w, s, refineMessageSuccess)
+	d.refineMessage(w, s, refineSuccess)
 
 	if isEgg(*dst) {
 		d.hatchEgg(w, s, t, level)
@@ -273,7 +339,7 @@ func (d *Dispatcher) refineSucceed(w *world.World, s *world.Session, e *world.En
 // refineFail applies a lost roll (_MSG_UseItem.cpp:929-974). The item survives
 // untouched — only the dust is spent and the pity counter grows.
 func (d *Dispatcher) refineFail(w *world.World, s *world.Session, e *world.Entity, t refineTarget, src, anvil, level, pity int) {
-	d.sendRefineMessage(w, s, refineMessageFailure)
+	d.refineMessage(w, s, failToRefine)
 	consumeOneItem(&e.Carry[src])
 
 	if w.Rand().Intn(pityRollModulo) <= pityRollMax {
@@ -321,7 +387,7 @@ func (d *Dispatcher) hatchEgg(w *world.World, s *world.Session, t refineTarget, 
 		Value:  uint8(w.Rand().Intn(hatchLifeSpan) + hatchLifeBase),
 	}
 	dst.Effects[2] = world.Effect{Effect: hatchMountFeed, Value: hatchMountKill}
-	d.sendRefineMessage(w, s, refineMessageIncubated)
+	d.refineMessage(w, s, incubated)
 	// MountProcess(conn, 0) is a no-op: with a NULL mount its IsEqual stays 1 and
 	// it returns immediately (Server.cpp:4639-4643). Nothing to port.
 	//
@@ -333,14 +399,7 @@ func (d *Dispatcher) hatchEgg(w *world.World, s *world.Session, t refineTarget, 
 // refineDustReject refuses a dust refine and re-sends the DUST slot, so the client puts
 // the item it dragged back where it was (_MSG_UseItem.cpp:805).
 func (d *Dispatcher) refineDustReject(w *world.World, s *world.Session, e *world.Entity, src int, message string) {
-	d.sendRefineMessage(w, s, message)
-	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
-}
-
-// refineReject is shared by refinement-like consumables that still use the
-// placeholder Notice system and are outside issue #317.
-func (d *Dispatcher) refineReject(w *world.World, s *world.Session, e *world.Entity, src int, n Notice) {
-	d.notify(w, s, n)
+	d.refineMessage(w, s, message)
 	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
 }
 

@@ -329,7 +329,9 @@ func (d *Dispatcher) runCommand(w *world.World, s *world.Session, name string, a
 		return true
 	}
 	if cmd == "nig" {
-		w.Send(s, protocol.MsgMessagePanel, protocol.EncodeMessagePanelBody(d.gameNow().In(time.Local).Format("!!150405")))
+		// strftime("!!%H%M%S") through SendClientMessage
+		// (_MSG_MessageWhisper.cpp:522-535): HEADER.ID 0, or the client drops it.
+		d.sendClientMessage(w, s, d.gameNow().In(time.Local).Format("!!150405"))
 		return true
 	}
 	// "day": the 7662 asks on every affect update while it has no year/day
@@ -564,9 +566,7 @@ func (d *Dispatcher) grantCarry(w *world.World, s *world.Session, e *world.Entit
 // playUnlockEmote sends the celestial-unlock emotion (MsgMotion 14/3) to the caller
 // and everyone in view (the same emote the client plays on level-up).
 func (d *Dispatcher) playUnlockEmote(w *world.World, s *world.Session) {
-	motion := protocol.EncodeMotion(motionLevelUp, motionLevelUpParm)
-	w.Send(s, protocol.MsgMotion, motion)
-	w.BroadcastInView(s.Conn, protocol.MsgMotion, motion)
+	d.sendEmotion(w, s, motionLevelUp, motionLevelUpParm)
 }
 
 // showChaosPoints handles the /cp command: reports the player's current chaos

@@ -27,6 +27,13 @@ var dropBlacklist = func() map[int16]bool {
 // dropItem handles _MSG_DropItem (0x0272), handlers/_MSG_DropItem.md: move an
 // inventory item to the floor. Create-on-floor then clear-source is atomic
 // (single loop goroutine) — no dup.
+//
+// The floor drop itself sits behind Config.DropItem (the legacy isDropItem,
+// _MSG_DropItem.cpp:52-53). The reference server runs with it off
+// (Server.cpp:686 default 0, gameconfig "DropItem 0" read at Server.cpp:1460),
+// and so does this port by default (issue #487): the guards before the gate
+// still run in the legacy order, then the request is ignored — no
+// CNFDropItem, the item stays in the inventory.
 func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Header, payload []byte) {
 	e := w.Entity(s.Conn)
 	if e == nil || e.HP <= 0 || s.Mode != world.UserPlay {
@@ -38,7 +45,8 @@ func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Heade
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		// _MSG_DropItem.cpp:39-43: the panel goes out even with isDropItem 0.
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
 		return
 	}
 
@@ -47,8 +55,12 @@ func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Heade
 		return
 	}
 	if int(body.GridX) >= w.GridDim() || int(body.GridY) >= w.GridDim() {
-		d.notify(w, s, NoticeCantDropHere)
+		// _MSG_DropItem.cpp:45-50: logged only, nothing sent to the client.
+		d.log.Warn("err,wrong drop pos", "conn", s.Conn, "x", body.GridX, "y", body.GridY)
 		return
+	}
+	if !d.cfg.DropItem {
+		return // isDropItem == 0 (_MSG_DropItem.cpp:52-53): ignored, item stays
 	}
 	if int(body.SourType) == world.ItemPlaceEquip || int(body.SourType) != world.ItemPlaceCarry {
 		return // can't drop equipped directly; only CARRY in this batch
@@ -87,7 +99,7 @@ func (d *Dispatcher) getItem(w *world.World, s *world.Session, _ protocol.Header
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_GetItem.cpp:39-43
 		return
 	}
 
@@ -539,6 +551,8 @@ func (d *Dispatcher) useItem(w *world.World, s *world.Session, _ protocol.Header
 		d.useNightmareScroll(w, s, e, src, vol-173)
 	case vol == 212 && e.Carry[src].Index == 5137:
 		d.useNightmareDeed(w, s, e, src)
+	case vol == 212 && isVolatile212Scroll(e.Carry[src].Index): // issue #478
+		d.useVolatile212Scroll(w, s, e, src)
 	case vol == volRecallScroll:
 		d.useRecallScroll(w, s, e, src)
 	case vol == volGemaEstelar:
@@ -593,6 +607,12 @@ func (d *Dispatcher) useItem(w *world.World, s *world.Session, _ protocol.Header
 		vol >= volWaterNLo && vol <= volWaterNHi,
 		vol >= volWaterALo && vol <= volWaterAHi:
 		d.useWaterScroll(w, s, e, src, vol)
+	case vol == volFireworks:
+		d.useFireworks(w, s, e, src)
+	case vol >= volKingdomContractLo && vol <= volKingdomContractHi:
+		d.useKingdomContract(w, s, e, src, vol)
+	case vol == volSeloDasAlmas:
+		d.useSeloDasAlmas(w, s, e, src)
 	default:
 		// issue #204: do not silently no-op unknown consumables. The client may
 		// optimistically remove them, then the next slot resync (buy/move/save)
@@ -912,18 +932,40 @@ func (d *Dispatcher) useRecallScroll(w *world.World, s *world.Session, e *world.
 	d.recall(w, s, e)
 }
 
+// noTeleportTile reports whether (x,y) sits on an AttributeMap tile with bit
+// 0x04 for a player below the GM level: the gate the legacy Gema Estelar and
+// Portal Scroll share with the Foema's Teleporte (_MSG_UseItem.cpp:1371,1433:
+// "map_att & 4 && Level < 1000"). Without a loaded AttributeMap no tile blocks.
+func (d *Dispatcher) noTeleportTile(x, y int16, level int32) bool {
+	return d.attrs != nil && x >= 0 && y >= 0 &&
+		d.attrs.At(int(x)/4, int(y)/4)&attrNoSummon != 0 && level < foemaSummonMaxCasterLvl
+}
+
+// refuseScrollHere is the legacy refusal of the Gema/Portal zone gates:
+// SendClientMessage(_NN_Cant_Use_That_Here) plus SendItem resending the
+// untouched slot, so the client drops its optimistic consume
+// (_MSG_UseItem.cpp:1373-1375,1435-1437).
+func (d *Dispatcher) refuseScrollHere(w *world.World, s *world.Session, e *world.Entity, src int) {
+	d.sendClientMessage(w, s, cantUseThatHere)
+	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+}
+
 // useGemaEstelar consumes a Gema Estelar (EF_VOLATILE 12): records the player's
-// current position as the warp save-point (_MSG_UseItem.cpp:1360-1419). Blocked
-// while standing inside a city's limits, unless the tile is a Pesadelo instance
-// carve-out (legacy goto CanSave) — mirrors the legacy Village/Arena gate, minus
-// the map_att&4 and BASE_GetArena checks: the raw per-tile attribute grid has no
-// runtime query path today and BASE_GetArena's WarArea table has no Go
-// equivalent yet (issue #140 plan), so those two are a deliberate divergence.
+// current position as the warp save-point (_MSG_UseItem.cpp:1360-1419). The
+// legacy order is kept: the Pesadelo segments skip every gate (goto CanSave),
+// then the AttributeMap 0x04 tile, then the guild WarArea (BASE_GetArena) and
+// the city limits (BASE_GetVillage).
 func (d *Dispatcher) useGemaEstelar(w *world.World, s *world.Session, e *world.Entity, src int) {
-	if !inPesadelo(e.X, e.Y) && world.Village(e.X, e.Y) >= 0 {
-		d.notify(w, s, NoticeCantUseHere)
-		w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
-		return
+	if !inPesadelo(e.X, e.Y) {
+		if d.noTeleportTile(e.X, e.Y, e.Level) {
+			d.refuseScrollHere(w, s, e, src)
+			return
+		}
+		if world.Arena(e.X, e.Y) >= 0 || world.Village(e.X, e.Y) >= 0 {
+			d.notify(w, s, NoticeCantUseHere)
+			w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+			return
+		}
 	}
 	e.SaveX, e.SaveY = e.X, e.Y
 	consumeOneItem(&e.Carry[src])
@@ -934,14 +976,19 @@ func (d *Dispatcher) useGemaEstelar(w *world.World, s *world.Session, e *world.E
 // usePortalScroll consumes a Pergaminho de Portal (EF_VOLATILE 13): teleports
 // the player to their saved Gema Estelar point (_MSG_UseItem.cpp:1421-1452).
 // Blocked if the saved point is inside a Pesadelo instance (can't portal into
-// it from outside, mirroring the legacy check), or if no point has ever been
-// saved (SaveX/SaveY still zero — a Go-port guard against teleporting to the
-// map origin; the legacy always has some default via the character's seeded
-// save position).
+// it from outside, mirroring the legacy check), then — in the legacy order —
+// if the player stands on an AttributeMap 0x04 tile (issue #484), or if no
+// point has ever been saved (SaveX/SaveY still zero — a Go-port guard against
+// teleporting to the map origin; the legacy always has some default via the
+// character's seeded save position).
 func (d *Dispatcher) usePortalScroll(w *world.World, s *world.Session, e *world.Entity, src int) {
 	if inPesadelo(e.SaveX, e.SaveY) {
 		d.notify(w, s, NoticeCantUseHere)
 		w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCarry, src, itemToSel(e.Carry[src])))
+		return
+	}
+	if d.noTeleportTile(e.X, e.Y, e.Level) {
+		d.refuseScrollHere(w, s, e, src)
 		return
 	}
 	if e.SaveX == 0 && e.SaveY == 0 {
@@ -1459,12 +1506,15 @@ func (d *Dispatcher) useAdamantita(w *world.World, s *world.Session, e *world.En
 
 	uniqueType := adamantitaUniqueType(d.itemUnique[int(dst.Index)])
 	if uniqueType == -1 || uniqueType != adamType {
-		d.refineReject(w, s, e, src, NoticeCantRefineMore)
+		// Both the nUnique == -1 and the wrong-tier branches answer with
+		// _NN_Only_Level1_Armor + Type (texts 224-227), naming the armor
+		// families this stone accepts (_MSG_UseItem.cpp:1132-1136, :1201-1205).
+		d.adamantitaReject(w, s, e, src, onlyLevelArmor[adamType])
 		return
 	}
 	grade := d.itemGrades[int(dst.Index)]
 	if grade <= 0 || grade >= 4 {
-		d.refineReject(w, s, e, src, NoticeCantRefineMore)
+		d.adamantitaReject(w, s, e, src, cantRefineMore) // _MSG_UseItem.cpp:1195-1199
 		return
 	}
 
@@ -1484,6 +1534,25 @@ func (d *Dispatcher) useAdamantita(w *world.World, s *world.Session, e *world.En
 	}
 	d.sendSlot(w, s, int(body.DestType), int(body.DestPos), *dst)
 	consumeOneItem(&e.Carry[src])
+}
+
+// onlyLevelArmor holds _NN_Only_Level1_Armor..._NN_Only_Level4_Armor (224-227,
+// Release/TMsrv/run/Language.txt, Windows-1252), indexed by the stone's Type
+// (sIndex-575), like g_pMessageStringTable[Type + _NN_Only_Level1_Armor].
+var onlyLevelArmor = [4]string{
+	"Dispon\xedvel somente para A\xe7o, Sombrio, \xc1guia, Metal.",
+	"Dispon\xedvel somente para Dourado, Concha, Osso, Combatente.",
+	"Dispon\xedvel somente para An\xe3, Conjurador, Aeon, Natureza.",
+	"Dispon\xedvel somente para Embutido, Mithril, Elemental, Teia.",
+}
+
+// adamantitaReject refuses a Spinner/Beril/Tectita/Adamantita combine. Unlike
+// refineDustReject it sends the source slot BEFORE the text: the legacy calls
+// SendItem then SendClientMessage (_MSG_UseItem.cpp:1134-1135, :1197-1198,
+// :1203-1204). The stone is not consumed, so the slot puts it back.
+func (d *Dispatcher) adamantitaReject(w *world.World, s *world.Session, e *world.Entity, src int, text string) {
+	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
+	d.sendClientMessage(w, s, text)
 }
 
 // amuletSlot is the Equip index Selo do Guerreiro's kingdom amulet lands in
@@ -2588,7 +2657,7 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 		return
 	}
 	if s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_TradingItem.cpp:39-43
 		return
 	}
 	var body protocol.MsgTradingItemBody
@@ -2599,8 +2668,13 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 	dstPlace, dstSlot := int(body.DestPlace), int(body.DestSlot)
 
 	// Cargo is account-shared and only reachable next to the cargo-guard NPC
-	// (WarpID identifies it). Inventory/equip-only moves skip this gate.
-	if (srcPlace == world.ItemPlaceCargo || dstPlace == world.ItemPlaceCargo) && !d.nearCargoGuard(w, e, int(body.WarpID)) {
+	// (WarpID identifies it). Inventory/equip-only moves skip this gate, and so
+	// does an HT with skill bit 0x2000, who reaches the vault from anywhere
+	// (_MSG_TradingItem.cpp:45). A refusal answers the bare signal 412 with
+	// ID=ESCENE_FIELD (_MSG_TradingItem.cpp:51,57,68), which closes the client's
+	// vault window; staying silent left it open over a vault that no longer moves.
+	if (srcPlace == world.ItemPlaceCargo || dstPlace == world.ItemPlaceCargo) && !remoteCargoAccess(e) && !d.nearCargoGuard(w, e, int(body.WarpID)) {
+		w.SendTo(s, protocol.Header{Type: protocol.MsgCloseCargo, ID: protocol.IDScene}, nil)
 		return
 	}
 
@@ -2710,6 +2784,17 @@ func (d *Dispatcher) nearCargoGuard(w *world.World, e *world.Entity, warpID int)
 		return false
 	}
 	return abs(int(e.X)-int(npc.X)) <= world.ViewRange && abs(int(e.Y)-int(npc.Y)) <= world.ViewRange
+}
+
+// remoteCargoSkill is the LearnedSkill bit that lets an HT open the vault away
+// from the cargo guard (_MSG_TradingItem.cpp:45).
+const remoteCargoSkill = 0x2000
+
+// remoteCargoAccess reports whether e skips the cargo-guard proximity gate: the
+// legacy only gates when Class != 3 || !(LearnedSkill & 0x2000)
+// (_MSG_TradingItem.cpp:45).
+func remoteCargoAccess(e *world.Entity) bool {
+	return e.Class == 3 && e.LearnedSkill&remoteCargoSkill != 0
 }
 
 func abs(v int) int {
