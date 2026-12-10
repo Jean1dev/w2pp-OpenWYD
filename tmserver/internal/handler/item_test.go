@@ -2901,7 +2901,9 @@ func startServerClockVolGrid(t *testing.T, persist world.Persistence, vols map[i
 func recallScrollDB(lastCity int16, hp, mp int32, carry ...world.Item) *fakeDB {
 	db := newDB()
 	st := world.CharacterState{
-		Slot: 0, Name: "Hero", X: 5, Y: 5, LastCity: lastCity,
+		// Level FREEEXP: below it a Mortal recalls to the Armia newbie area
+		// (DoRecall, issue #493), not to lastCity.
+		Slot: 0, Name: "Hero", X: 5, Y: 5, LastCity: lastCity, Level: freeExpLevel,
 		HP: hp, MaxHP: 1000, MP: mp, MaxMP: 500,
 	}
 	for i, it := range carry {
