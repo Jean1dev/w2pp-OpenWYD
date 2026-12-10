@@ -133,6 +133,14 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 		return
 	}
 
+	// Destination locks (issue #481), before any rand() so the RNG stream of a
+	// refused refine is untouched. The tintura conversion above stays ahead of
+	// them: it has no legacy source and tinturas are used from the inventory.
+	if msg := d.refineDestRefusal(*dst, int(body.DestType), int(body.DestPos), vol); msg != "" {
+		d.refineDustReject(w, s, e, src, msg)
+		return
+	}
+
 	// A dust only refines equipment: a target that is itself a consumable (which
 	// includes dragging a dust onto another dust) is refused (:178).
 	//
@@ -206,6 +214,64 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 		return
 	}
 	d.refineFail(w, s, e, t, src, anvil, level, pity)
+}
+
+// Equip slots 12..14 hold the mount and its neighbours; a dust only refines
+// there the items the legacy names, plus mount eggs (_MSG_UseItem.cpp:336).
+const (
+	refineEquipFirstLocked = 12
+	refineEquipLastLocked  = 14
+	item753                = 753
+	item1726               = 1726
+)
+
+// isSealedRefinable reports the sealed items the legacy refines from the
+// inventory, on their own branch (_MSG_UseItem.cpp:198-199).
+func isSealedRefinable(it world.Item) bool {
+	i := it.Index
+	return i >= 1234 && i <= 1237 || i >= 1369 && i <= 1372 || i >= 1519 && i <= 1522 ||
+		i >= 1669 && i <= 1672 || i >= 1901 && i <= 1910 || i == 1714
+}
+
+// refineDestRefusal reproduces the destination locks of the dust refine
+// (_MSG_UseItem.cpp:169-345) and returns the refusal text, or "" when the dust
+// may go on. A dust only refines Equip[1..11] (and a few items in 12..14): the
+// inventory, the cargo, the face (Equip[0]) and the rest of 12..14 get
+// _NN_Only_To_Equips and the dust back.
+//
+// The inventory branch checks EF_VOLATILE, EF_NOSANC and Ori at +6 before its
+// sealed-only test (:178-207), so those keep their own messages there.
+func (d *Dispatcher) refineDestRefusal(dst world.Item, place, slot, vol int) string {
+	switch place {
+	case world.ItemPlaceCarry:
+		if d.itemVolatiles[int(dst.Index)] != 0 {
+			return onlyToEquips
+		}
+		if d.itemAbility(dst, efNoSanc) != 0 || (vol == volDustOri && refine.Level(dst) >= oriMaxSanc) {
+			return cantRefineMore
+		}
+		if isSealedRefinable(dst) {
+			// UNVERIFIED parity: the sealed items have their own branch
+			// (:224-330: rand()%115 with the -15 fold, g_pCelestialRate, and
+			// BASE_ClearItem on failure), deferred to issue #483. Until then they
+			// fall through to the standard path below, which rolls rand()%100 and
+			// never destroys them.
+			return ""
+		}
+		return onlyToEquips // :332
+	case world.ItemPlaceEquip:
+		if slot == 0 {
+			return onlyToEquips // the face (:336)
+		}
+		if slot >= refineEquipFirstLocked && slot <= refineEquipLastLocked &&
+			dst.Index != item753 && dst.Index != item769 && dst.Index != item1726 && !isEgg(dst) {
+			return onlyToEquips
+		}
+		return ""
+	default:
+		// Cargo, or any other place: the legacy's `|| m->DestType` (:336).
+		return onlyToEquips
+	}
 }
 
 // refineTintura converts a tintura into its matching Feijão Mágico. This is a
