@@ -6,7 +6,7 @@ import "github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
 // server subtracts it immediately; the client is refreshed by sendEtc.
 func mobDeathExpLoss(victimLevel int32, classMaster, pkPoint uint8) int64 {
 	// New mortal characters are protected by the legacy FREEEXP gate.
-	if classMaster == classMasterMortal && victimLevel < 35 {
+	if freeExpProtected(victimLevel, classMaster) {
 		return 0
 	}
 

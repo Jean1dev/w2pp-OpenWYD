@@ -724,6 +724,7 @@ func (d *Dispatcher) mobAttack(w *world.World, id int, e, target *world.Entity) 
 				d.sendChatText(w, victimSession, fmt.Sprintf("Voce perdeu %d pontos de experiencia", loss))
 			}
 		}
+		d.playerDeathAftermath(w, target)
 		dropCurrentTarget(e, target.ID)
 	}
 }

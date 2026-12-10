@@ -329,7 +329,9 @@ func (d *Dispatcher) runCommand(w *world.World, s *world.Session, name string, a
 		return true
 	}
 	if cmd == "nig" {
-		w.Send(s, protocol.MsgMessagePanel, protocol.EncodeMessagePanelBody(d.gameNow().In(time.Local).Format("!!150405")))
+		// strftime("!!%H%M%S") through SendClientMessage
+		// (_MSG_MessageWhisper.cpp:522-535): HEADER.ID 0, or the client drops it.
+		d.sendClientMessage(w, s, d.gameNow().In(time.Local).Format("!!150405"))
 		return true
 	}
 	// "day": the 7662 asks on every affect update while it has no year/day

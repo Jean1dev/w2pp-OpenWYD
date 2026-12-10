@@ -41,12 +41,10 @@ const (
 //   - Castle-siege/RvR-Tower AtWar bypasses — those systems are themselves
 //     UNVERIFIED (tmserver/internal/war/tower.go); only the guild-war bypass is
 //     implemented (guildsAtWar).
-//   - SameClan (legacy: clan 7 vs clan 8, an undocumented kingdom-war NPC-faction
-//     pair, NOT "same guild") — unmodeled anywhere in this repo, treated as
-//     always false: a normal kill always increments the killer's streak/resets
-//     the victim's.
-//   - The item 548/549 "triple the PKPoint penalty" rule — unidentified
-//     equipment, not chased.
+//   - SameClan's RvR-area respawn (MobKilled.cpp:3296-3311: a Clan 7/8 victim
+//     inside x 1017-1290, y 1911-2183 is teleported to its base with 2 HP and
+//     scores g_pRvrWar.Points) — the RvR war is not modeled; the rest of
+//     SameClan (opposite kingdoms, issue #494) is ported.
 //   - #ifdef PKDrop item-loss-on-death — disabled in the reference build
 //     (Basedef.h:89, `//#define PKDrop`); intentionally not ported.
 //   - extra.Hold/DEADPOINT banked-EXP-loss indirection — no analogue anywhere in
@@ -55,14 +53,21 @@ const (
 func (d *Dispatcher) pvpKilled(w *world.World, killer, victim *world.Entity) {
 	ks := w.Session(killer.ID)
 	vs := w.Session(victim.ID)
-	if world.PvPZone(victim.X, victim.Y) || mapPKZone(victim.X, victim.Y) {
+	sameClan := oppositeKingdoms(killer.Clan, victim.Clan)
+	inZone := world.PvPZone(victim.X, victim.Y) || mapPKZone(victim.X, victim.Y)
+	if inZone {
 		d.pvpKilledInZone(w, ks, vs, killer, victim)
 	} else {
-		d.pvpKilledInField(w, ks, vs, killer, victim)
+		d.pvpKilledInField(w, ks, vs, killer, victim, sameClan)
 	}
 
-	// Kill-streak bookkeeping (SameClan treated as always false — see doc above).
-	if killer.CurKill < maxCurKill {
+	// Kill-streak bookkeeping. The arena branch's brace-less
+	// `if (SameClan) SetCurKill(target, 0); else ++killer_curkill;`
+	// (MobKilled.cpp:3202-3206) means an opposite-kingdom arena kill resets the
+	// victim but does not grow the killer's streak; the field SameClan branch
+	// grows it (:3268-3275). Outside SameClan the legacy field branch leaves the
+	// streaks alone, but this port keeps the always-count behavior (issue #210).
+	if (!inZone || !sameClan) && killer.CurKill < maxCurKill {
 		killer.CurKill++
 	}
 	if killer.TotKill < maxTotKill {
@@ -76,6 +81,7 @@ func (d *Dispatcher) pvpKilled(w *world.World, killer, victim *world.Entity) {
 	if vs != nil {
 		d.broadcastPKState(w, vs, victim)
 	}
+	d.playerDeathAftermath(w, victim)
 }
 
 // mapPKZone reports whether (x,y) lies on map block (1,31), the legacy ZoneUnk
@@ -108,11 +114,16 @@ func (d *Dispatcher) pvpKilledInZone(w *world.World, ks, vs *world.Session, kill
 }
 
 // pvpKilledInField is the open-field branch: EXP loss for the victim, the
-// field CP rate for the killer, and the victim's PKPoint recovery.
-func (d *Dispatcher) pvpKilledInField(w *world.World, ks, vs *world.Session, killer, victim *world.Entity) {
+// field CP rate for the killer, and the victim's PKPoint recovery. sameClan
+// (opposite kingdoms, oppositeKingdoms) swaps in the legacy SameClan branch:
+// the victim's streak inflates the EXP loss and the killer pays the /-20 rate.
+func (d *Dispatcher) pvpKilledInField(w *world.World, ks, vs *world.Session, killer, victim *world.Entity, sameClan bool) {
 	atWar := d.guildsAtWar(killer.Guild, victim.Guild)
 
-	if loss := pvpExpLoss(victim.Level, victim.ClassMaster, victim.PKPoint); loss > 0 {
+	// victim.CurKill is still the pre-death streak here (killed_curkill is read
+	// before any SetCurKill, MobKilled.cpp:3084).
+	base := pvpExpLoss(victim.Level, victim.ClassMaster, victim.PKPoint)
+	if loss := pvpFieldExpLoss(base, victim.CurKill, sameClan); loss > 0 {
 		victim.Exp -= loss
 		if victim.Exp < 0 {
 			victim.Exp = 0
@@ -122,10 +133,25 @@ func (d *Dispatcher) pvpKilledInField(w *world.World, ks, vs *world.Session, kil
 		}
 	}
 
-	if lost := pvpLostPk(victim.PKPoint, pkGuilty(victim), atWar); lost != 0 {
-		killer.PKPoint = clampPKPoint(int(killer.PKPoint) + lost)
-		if ks != nil {
-			d.sendChatText(w, ks, notifyPKPointDelta(killer.PKPoint, lost))
+	switch {
+	case sameClan:
+		// MobKilled.cpp:3278-3293: the kingdom-war rate (/-20, like the arena)
+		// and _DD_PKPointMinus sent even when the loss rounds to 0, with the
+		// negative Lostpk printed as-is. No cape multiplier in this branch.
+		if !atWar && !pkGuilty(victim) {
+			lost := pvpLostPkZone(victim.PKPoint)
+			killer.PKPoint = clampPKPoint(int(killer.PKPoint) + lost)
+			if ks != nil {
+				d.sendClientMessage(w, ks, fmt.Sprintf(pkPointMinus, int(killer.PKPoint)-75, lost))
+			}
+		}
+	default:
+		cape := pkCapeTriples(killer) || pkCapeTriples(victim)
+		if lost := pvpLostPk(victim.PKPoint, pkGuilty(victim), atWar, cape); lost != 0 {
+			killer.PKPoint = clampPKPoint(int(killer.PKPoint) + lost)
+			if ks != nil {
+				d.sendChatText(w, ks, notifyPKPointDelta(killer.PKPoint, lost))
+			}
 		}
 	}
 	if victim.PKPoint < pkPointNeutral && !atWar {
@@ -141,6 +167,10 @@ func (d *Dispatcher) pvpKilledInField(w *world.World, ks, vs *world.Session, kil
 // current and next level, scaled by how chaotic the victim already was, then a
 // flat /6.
 func pvpExpLoss(victimLevel int32, victimClassMaster uint8, victimPKPoint uint8) int64 {
+	// The FREEEXP gate covers PvP deaths too (MobKilled.cpp:3248, issue #492).
+	if freeExpProtected(victimLevel, victimClassMaster) {
+		return 0
+	}
 	nextExp := level.NextLevelExpTier(victimLevel, victimClassMaster)
 	curExp := level.NextLevelExpTier(victimLevel-1, victimClassMaster)
 	alpha := nextExp - curExp
@@ -186,12 +216,49 @@ func pvpExpLoss(victimLevel int32, victimClassMaster uint8, victimPKPoint uint8)
 // pvpLostPk is the killer's PKPoint change for landing a PvP kill
 // (MobKilled.cpp:3316-3334, "PK Drop - CP"): scaled by how chaotic the victim
 // already was, clamped to [-9,0], and zeroed entirely against an already-guilty
-// victim or during a guild war.
-func pvpLostPk(victimPKPoint uint8, victimGuilty, atWar bool) int {
+// victim or during a guild war. cape is the 548/549 rule (pkCapeTriples): the
+// legacy multiplies by 3 AFTER the clamp (:3329-3330), so the floor becomes -27.
+func pvpLostPk(victimPKPoint uint8, victimGuilty, atWar, cape bool) int {
 	if victimGuilty || atWar {
 		return 0
 	}
-	return clampLostPk(3 * int(victimPKPoint) / -25)
+	lost := clampLostPk(3 * int(victimPKPoint) / -25)
+	if cape {
+		lost *= 3
+	}
+	return lost
+}
+
+// pkCapeTriples reports whether e wears cape 548 or 549 in Equip[15] — the
+// neutral (kingdom-less) capes the King later converts (kingdomCapeTarget).
+// Either the killer or the victim wearing one triples the field CP loss
+// (MobKilled.cpp:3329).
+func pkCapeTriples(e *world.Entity) bool {
+	idx := e.Equip[capeEquipSlot].Index
+	return idx == 548 || idx == 549
+}
+
+// oppositeKingdoms is the legacy SameClan flag (MobKilled.cpp:3107-3108): set
+// only when one side is Clan 7 (Hekalotia) and the other Clan 8 (Akelonia) —
+// despite its name, a kill across kingdoms, not within one.
+func oppositeKingdoms(a, b uint8) bool {
+	return a == clanHekalotia && b == clanAkelonia || a == clanAkelonia && b == clanHekalotia
+}
+
+// pvpFieldExpLoss finishes the field EXP loss from pvpExpLoss's base
+// (MobKilled.cpp:3238-3245): a SameClan kill adds a quarter of the loss per
+// point of the victim's kill streak, then the loss is capped at 30000.
+func pvpFieldExpLoss(base int64, victimCurKill uint8, sameClan bool) int64 {
+	if sameClan {
+		base += int64(victimCurKill) * base / 4
+	}
+	if base > 30000 {
+		base = 30000
+	}
+	if base < 0 {
+		base = 0
+	}
+	return base
 }
 
 // pvpLostPkZone is the killer's PKPoint change for a kill inside a city or a
