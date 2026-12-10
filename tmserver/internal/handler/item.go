@@ -1506,12 +1506,15 @@ func (d *Dispatcher) useAdamantita(w *world.World, s *world.Session, e *world.En
 
 	uniqueType := adamantitaUniqueType(d.itemUnique[int(dst.Index)])
 	if uniqueType == -1 || uniqueType != adamType {
-		d.refineReject(w, s, e, src, NoticeCantRefineMore)
+		// Both the nUnique == -1 and the wrong-tier branches answer with
+		// _NN_Only_Level1_Armor + Type (texts 224-227), naming the armor
+		// families this stone accepts (_MSG_UseItem.cpp:1132-1136, :1201-1205).
+		d.adamantitaReject(w, s, e, src, onlyLevelArmor[adamType])
 		return
 	}
 	grade := d.itemGrades[int(dst.Index)]
 	if grade <= 0 || grade >= 4 {
-		d.refineReject(w, s, e, src, NoticeCantRefineMore)
+		d.adamantitaReject(w, s, e, src, cantRefineMore) // _MSG_UseItem.cpp:1195-1199
 		return
 	}
 
@@ -1531,6 +1534,25 @@ func (d *Dispatcher) useAdamantita(w *world.World, s *world.Session, e *world.En
 	}
 	d.sendSlot(w, s, int(body.DestType), int(body.DestPos), *dst)
 	consumeOneItem(&e.Carry[src])
+}
+
+// onlyLevelArmor holds _NN_Only_Level1_Armor..._NN_Only_Level4_Armor (224-227,
+// Release/TMsrv/run/Language.txt, Windows-1252), indexed by the stone's Type
+// (sIndex-575), like g_pMessageStringTable[Type + _NN_Only_Level1_Armor].
+var onlyLevelArmor = [4]string{
+	"Dispon\xedvel somente para A\xe7o, Sombrio, \xc1guia, Metal.",
+	"Dispon\xedvel somente para Dourado, Concha, Osso, Combatente.",
+	"Dispon\xedvel somente para An\xe3, Conjurador, Aeon, Natureza.",
+	"Dispon\xedvel somente para Embutido, Mithril, Elemental, Teia.",
+}
+
+// adamantitaReject refuses a Spinner/Beril/Tectita/Adamantita combine. Unlike
+// refineDustReject it sends the source slot BEFORE the text: the legacy calls
+// SendItem then SendClientMessage (_MSG_UseItem.cpp:1134-1135, :1197-1198,
+// :1203-1204). The stone is not consumed, so the slot puts it back.
+func (d *Dispatcher) adamantitaReject(w *world.World, s *world.Session, e *world.Entity, src int, text string) {
+	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
+	d.sendClientMessage(w, s, text)
 }
 
 // amuletSlot is the Equip index Selo do Guerreiro's kingdom amulet lands in
