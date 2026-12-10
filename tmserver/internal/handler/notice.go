@@ -24,7 +24,7 @@ const (
 	NoticeDeletingWait                      // "Deleting Character. wait a moment."
 	NoticeDBError                           // DB call failed
 	NoticeCantDropHere                      // _NN_Cant_Drop_Here
-	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade
+	NoticeCantAutoTrade                     // _NN_CantWhenAutoTrade; obsolete since issue #491 (cantWhenAutoTrade text)
 	NoticeNotConnected                      // whisper target offline
 	NoticeDenyWhisper                       // whisper target blocked whispers
 	NoticeBillingDenied                     // binServer denied entry (expired/blocked)
@@ -78,6 +78,10 @@ const (
 	NoticeReinoCapeRequired
 
 	// Personal shop / autotrade (issue #115, _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp).
+	// Since issue #491 the shop itself sends the Language.txt texts (onlyVillage,
+	// notEnoughMoney, cantGetMoreThan2G, noSpaceToTrade, itemSold) instead; the
+	// codes stay so the iota values below them do not shift, and some are still
+	// used by other systems (quest rewards, Sub-Celestial).
 	NoticeOnlyVillage    // _NN_OnlyVillage: a shop can only open inside a village
 	NoticeNotEnoughMoney // _NN_Not_Enough_Money: buyer can't afford the item
 	NoticeCantGetMore2G  // _NN_Cant_get_more_than_2G: seller would exceed the 2G cap
@@ -131,6 +135,16 @@ const (
 
 	// nightmareNoEntries is a literal in _MSG_UseItem.cpp:2792, not a table entry.
 	nightmareNoEntries = "Entrada n\xe3o permitida. Cheque sua quantidade de entradas com o comando /nt" //nolint:misspell // Portuguese legacy text
+)
+
+// Personal shop (autotrade) texts (Language.txt, Windows-1252), sent through
+// sendClientMessage like _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp do. The
+// cantWhenAutoTrade (170) is declared above, with the DropItem texts. The
+// shop's _NN_OnlyVillage is onlyVillage (healer.go).
+const (
+	noSpaceToTrade    = "N\xe3o h\xe1 espa\xe7o no invent\xe1rio para realizar transa\xe7\xf5es." // _NN_You_Have_No_Space_To_Trade (86)
+	itemSold          = "O item foi vendido."                                                     // _NN_ItemSold (171)
+	cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold."        // _NN_Cant_get_more_than_2G (273)
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through
