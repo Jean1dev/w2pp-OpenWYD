@@ -248,6 +248,10 @@ type Dispatcher struct {
 	// Typed as the interface (not *rng.MSVC) so tests can substitute a scripted
 	// or counting generator; production always holds an MSVC.
 	eventRNG worldevents.Rand
+
+	// treasures is g_pTreasure[8] (Server.cpp:580), the Dragão Dourado swap
+	// table (golddragon.go). Zero like the shipped gameconfig.txt; loop-only.
+	treasures [8]treasureEntry
 }
 
 // worldEventRNGSeed is the fallback seed for eventRNG, used when Config leaves
