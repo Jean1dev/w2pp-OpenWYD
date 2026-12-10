@@ -551,6 +551,8 @@ func (d *Dispatcher) useItem(w *world.World, s *world.Session, _ protocol.Header
 		d.useNightmareScroll(w, s, e, src, vol-173)
 	case vol == 212 && e.Carry[src].Index == 5137:
 		d.useNightmareDeed(w, s, e, src)
+	case vol == 212 && isVolatile212Scroll(e.Carry[src].Index): // issue #478
+		d.useVolatile212Scroll(w, s, e, src)
 	case vol == volRecallScroll:
 		d.useRecallScroll(w, s, e, src)
 	case vol == volGemaEstelar:
