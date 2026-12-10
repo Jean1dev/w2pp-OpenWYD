@@ -114,10 +114,6 @@ func (d *Dispatcher) sendClientMessage(w *world.World, s *world.Session, text st
 	w.SendTo(s, protocol.Header{Type: protocol.MsgMessagePanel}, protocol.EncodeMessagePanelBody(text))
 }
 
-// Vault gold ceiling (Language.txt, Windows-1252): _MSG_Deposit.cpp:53 and
-// _MSG_Withdraw.cpp:52 refuse a move that would pass 2G with this panel.
-const cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold." // _NN_Cant_get_more_than_2G (273)
-
 // Legacy refusal panels (Release/TMsrv/run/Language.txt), in the table's
 // Windows-1252 bytes like the rest of the legacy string table.
 const (
