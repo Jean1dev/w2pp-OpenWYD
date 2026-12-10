@@ -207,3 +207,74 @@ func TestItemBonusQuestRolls(t *testing.T) {
 		t.Errorf("shield effects = %+v, want none", shield.Effects)
 	}
 }
+
+// TestCarbuncleWind pins issue #497: the Ajudante* (MOB.Merchant 120) run
+// CARBUNCLE_WIND (_MSG_Quest.cpp:2365-2396). Mortal and Arch below
+// CurrentScore.Level 100 get SetAffect(41/43/44/45, 400, 100), i.e. type 2 with
+// Time (15+1)*400/100 = 64 and types 11/9/15 with Time (150+1)*400/100 = 604,
+// all at level 100; everyone else hears _NN_Level_Limit2 and gets nothing. A
+// template SkillBar slot of 255 skips that slot's buff.
+func TestCarbuncleWind(t *testing.T) {
+	addr, d, w, _ := startKefraServer(t, perzenDB(0))
+	c := enterWorld(t, addr)
+	defer c.Close()
+	spells := releaseSpells(t)
+	gated := append([]byte(nil), npcTemplate(t, "Ajudante")...)
+	gated[mobSkillBarOffset] = carbuncleNoSkill // drops Teleporte (type 2)
+	npcs := map[string]int{}
+	runInLoop(t, w, func() {
+		d.spells = spells
+		for _, name := range []string{"Ajudante", "Ajudante_", "Ajudante__"} {
+			npcs[name] = w.SpawnMob(npcTemplate(t, name), 6, 6)
+		}
+		npcs["gated"] = w.SpawnMob(gated, 7, 7)
+	})
+	all := map[uint8]uint32{2: 64, 11: 604, 9: 604, 15: 604}
+	noTeleport := map[uint8]uint32{11: 604, 9: 604, 15: 604}
+	tests := []struct {
+		name  string
+		npc   string
+		class uint8
+		level int32
+		want  map[uint8]uint32 // affect type -> Time; nil means refused
+	}{
+		{"CB-04 mortal 30", "Ajudante", classMasterMortal, 30, all},
+		{"CB-01 mortal 99 above FREEEXP", "Ajudante_", classMasterMortal, 99, all},
+		{"arch 50", "Ajudante__", classMasterArch, 50, all},
+		{"CB-02 mortal 100", "Ajudante", classMasterMortal, 100, nil},
+		{"CB-03 celestial 10", "Ajudante", classMasterCelestial, 10, nil},
+		{"SkillBar 255 skips the slot", "gated", classMasterMortal, 30, noTeleport},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			runInLoop(t, w, func() {
+				s, e := w.SessionByName("Hero")
+				e.ClassMaster, e.Level = tt.class, tt.level
+				for i := range e.Affect {
+					e.Affect[i] = world.Affect{}
+				}
+				chats := w.SentOfType(s, protocol.MsgMessageChat)
+
+				d.quest(w, s, protocol.Header{}, protocol.EncodeStandardParm2(int32(npcs[tt.npc]), 0))
+
+				if got := w.SentOfType(s, protocol.MsgMessageChat) - chats; got != 1 {
+					t.Errorf("NPC lines = %d, want 1", got)
+				}
+				got := map[uint8]world.Affect{}
+				for _, a := range e.Affect {
+					if a.Type != 0 {
+						got[a.Type] = a
+					}
+				}
+				if len(got) != len(tt.want) {
+					t.Errorf("affects = %+v, want types %v", got, tt.want)
+				}
+				for typ, time := range tt.want {
+					if a := got[typ]; a.Time != time || a.Level != carbuncleLevel {
+						t.Errorf("affect %d = %+v, want Time %d Level %d", typ, a, time, carbuncleLevel)
+					}
+				}
+			})
+		})
+	}
+}

@@ -165,8 +165,9 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		return
 	}
 
-	if isNewbieHelperNPC(npc) {
-		d.newbieHelperBuff(w, s, e, npc)
+	// CARBUNCLE_WIND (_MSG_Quest.cpp:110): the Ajudante* are Merchant 120.
+	if isCarbuncleNPC(npc) {
+		d.carbuncleWind(w, s, e, npc)
 		return
 	}
 
