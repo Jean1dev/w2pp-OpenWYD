@@ -1,27 +1,72 @@
 package handler
 
 import (
+	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
 // partyDif is the max level difference allowed in a party (PARTY_DIF).
 //
-// UNVERIFIED: the value and the ClassMaster/MAX_CLEVEL tier adjustments
-// (lote2-party-guilda-guerra.md) are not documented; placeholder + simplified.
+// UNVERIFIED: the value (100 here, 200 per the _NN_Party_Level_Limit text) is
+// tracked in #469.
 const partyDif = 100
 
-// partyLevelOK applies the (simplified) party level rule shared by invite and
-// accept: same tier, very high level, or within partyDif (UNVERIFIED tiers).
-func partyLevelOK(a, b *world.Entity) bool {
-	if a.Level >= 1000 || b.Level >= 1000 || a.ClassMaster == b.ClassMaster {
-		return true
+// Legacy party refusal panels (Release/TMsrv/run/Language.txt), in the table's
+// Windows-1252 bytes, sent through sendClientMessage like the SendClientMessage
+// calls in _MSG_SendReqParty.cpp and _MSG_AcceptParty.cpp.
+const (
+	notConnected             = "O jogador n\xe3o est\xe1 conectado."                                              // _NN_Not_Connected (91)
+	otherPartysMember        = "Este jogador j\xe1 \xe9 membro de um grupo."                                      // _NN_Other_Partys_Member (119)
+	haveOwnPartyAlready      = "Este jogador j\xe1 criou um grupo."                                               // _NN_Have_Own_Party_Already (120)
+	droppedCurrentPartyFirst = "N\xe3o pode ingressar no grupo pois voc\xea j\xe1 possui um."                     // _NN_Dropped_Current_Party_First (121)
+	partysFull               = "O grupo est\xe1 cheio."                                                           // _NN_Partys_Full (122)
+	partyLevelLimit          = "Grupo \xe9 poss\xedvel somente para jogadores com diferen\xe7a de 200 n\xedveis." // _NN_Party_Level_Limit (215)
+)
+
+// partyLevel is the level the party gate compares: the raw level for Mortal and
+// Arch, level+celestialBonus for the celestial tiers, so a Celestial 11 reads
+// as 210 against a Mortal (_MSG_SendReqParty.cpp:69-70,
+// _MSG_AcceptParty.cpp:93-94). ClassMaster 0 is the port's "never persisted"
+// Mortal (character.go).
+func partyLevel(e *world.Entity, celestialBonus int32) int32 {
+	switch e.ClassMaster {
+	case 0, classMasterMortal, classMasterArch:
+		return e.Level
 	}
-	diff := int(a.Level) - int(b.Level)
-	if diff < 0 {
-		diff = -diff
+	return e.Level + celestialBonus
+}
+
+// partyTier normalizes ClassMaster 0 to Mortal for the same-tier shortcut.
+func partyTier(e *world.Entity) uint8 {
+	if e.ClassMaster == 0 {
+		return classMasterMortal
 	}
-	return diff < partyDif
+	return e.ClassMaster
+}
+
+// partyLevelInRange is the gate shared by invite and accept: the member in
+// [leader-PARTY_DIF, leader+PARTY_DIF), either side at 1000+, or the same tier
+// (_MSG_SendReqParty.cpp:72, _MSG_AcceptParty.cpp:96). The range is half-open,
+// so it is not symmetric between the two sides.
+func partyLevelInRange(leaderLV, memberLV int32, sameTier bool) bool {
+	return memberLV >= leaderLV-partyDif && memberLV < leaderLV+partyDif ||
+		memberLV >= 1000 || leaderLV >= 1000 || sameTier
+}
+
+// inviteLevelOK is the invite gate: both sides get +MAX_CLEVEL outside
+// Mortal/Arch (_MSG_SendReqParty.cpp:69-72).
+func inviteLevelOK(leader, target *world.Entity) bool {
+	return partyLevelInRange(partyLevel(leader, level.MaxCLevel), partyLevel(target, level.MaxCLevel),
+		partyTier(leader) == partyTier(target))
+}
+
+// acceptLevelOK is the accept gate. The legacy adds MAX_CLEVEL+1 to a celestial
+// leader but only MAX_CLEVEL to the one accepting (_MSG_AcceptParty.cpp:93-94),
+// so an invite can pass and its accept still fail by one level (issue #488 PT-08).
+func acceptLevelOK(leader, member *world.Entity) bool {
+	return partyLevelInRange(partyLevel(leader, level.MaxCLevel+1), partyLevel(member, level.MaxCLevel),
+		partyTier(leader) == partyTier(member))
 }
 
 // sendReqParty handles _MSG_SendReqParty (0x037F): invite a player to a party.
@@ -37,19 +82,33 @@ func (d *Dispatcher) sendReqParty(w *world.World, s *world.Session, _ protocol.H
 	if int(body.PartyID) != s.Conn { // PartyID must be the inviter
 		return
 	}
-	if e.Leader != 0 { // already a member elsewhere
+	if e.Leader != 0 { // already a member elsewhere (_MSG_SendReqParty.cpp:35-39)
+		d.sendClientMessage(w, s, droppedCurrentPartyFirst)
 		return
 	}
 	target := int(body.Unk)
 	if target == 0 && body.Target != 0 {
 		target = int(body.Target)
 	}
-	other := w.Session(target)
-	te := w.Entity(target)
-	if target <= 0 || target >= world.MaxUser || other == nil || other.Mode != world.UserPlay || te == nil {
+	if target <= 0 || target >= world.MaxUser { // the legacy only logs (:40-44)
 		return
 	}
-	if isInParty(te) || !partyLevelOK(e, te) { // target already partied / level gate
+	other := w.Session(target)
+	te := w.Entity(target)
+	if other == nil || other.Mode != world.UserPlay || te == nil { // :46-50
+		d.sendClientMessage(w, s, notConnected)
+		return
+	}
+	if te.Leader != 0 { // :51-55
+		d.sendClientMessage(w, s, otherPartysMember)
+		return
+	}
+	if partyMemberCount(te) != 0 { // the target leads a party of its own (:88-97)
+		d.sendClientMessage(w, s, haveOwnPartyAlready)
+		return
+	}
+	if !inviteLevelOK(e, te) { // :82-86
+		d.sendClientMessage(w, s, partyLevelLimit)
 		return
 	}
 	te.LastReqParty = s.Conn // anti-forge gate for AcceptParty
@@ -78,18 +137,27 @@ func (d *Dispatcher) acceptParty(w *world.World, s *world.Session, _ protocol.He
 		return
 	}
 	leaderSess, le := w.Session(leaderConn), w.Entity(leaderConn)
-	if leaderSess == nil || leaderSess.Mode != world.UserPlay || le == nil {
+	// A leader gone or renamed reads as not connected (_MSG_AcceptParty.cpp:36-40, :60-64).
+	if leaderSess == nil || leaderSess.Mode != world.UserPlay || le == nil || cstr(body.MobName[:]) != le.Name {
+		d.sendClientMessage(w, s, notConnected)
 		return
 	}
-	if cstr(body.MobName[:]) != le.Name {
+	if le.Leader != 0 { // the inviter joined another party meanwhile (:54-58)
+		d.sendClientMessage(w, s, otherPartysMember)
 		return
 	}
-	if isInParty(e) || le.Leader != 0 || !partyLevelOK(le, e) {
+	if isInParty(e) { // Leader (:65-69) or an own PartyList (:83-91)
+		d.sendClientMessage(w, s, droppedCurrentPartyFirst)
+		return
+	}
+	if !acceptLevelOK(le, e) { // :148-149, to the one accepting
+		d.sendClientMessage(w, s, partyLevelLimit)
 		return
 	}
 	slot, ok := addMember(le, s.Conn)
-	if !ok {
-		return // party full
+	if !ok { // :111-115
+		d.sendClientMessage(w, s, partysFull)
+		return
 	}
 	e.Leader = leaderConn
 	e.LastReqParty = 0

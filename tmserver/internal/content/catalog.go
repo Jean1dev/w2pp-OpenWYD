@@ -32,6 +32,17 @@ func (l *ItemList) Get(index int) (ItemEntry, bool) { e, ok := l.items[index]; r
 // Len returns the number of loaded items.
 func (l *ItemList) Len() int { return len(l.items) }
 
+// Names returns a map of item index → Name (g_pItemList[].Name), kept as the raw
+// Windows-1252 bytes of the CSV so NPC lines formatted with it (_SN_BRINGITEM)
+// reach the client exactly like the legacy sprintf.
+func (l *ItemList) Names() map[int]string {
+	out := make(map[int]string, len(l.items))
+	for idx, e := range l.items {
+		out[idx] = e.Name
+	}
+	return out
+}
+
 // Prices returns a map of item index → base Price (STRUCT_ITEMLIST.Price). In the
 // CSV that is the 6th column (0-based index 5):
 // "831,Garra,837.0,4.10.0.0.11,43,530,..." → 530 (BASE_ReadItemListFile, Basedef.cpp).

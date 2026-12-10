@@ -27,6 +27,13 @@ var dropBlacklist = func() map[int16]bool {
 // dropItem handles _MSG_DropItem (0x0272), handlers/_MSG_DropItem.md: move an
 // inventory item to the floor. Create-on-floor then clear-source is atomic
 // (single loop goroutine) — no dup.
+//
+// The floor drop itself sits behind Config.DropItem (the legacy isDropItem,
+// _MSG_DropItem.cpp:52-53). The reference server runs with it off
+// (Server.cpp:686 default 0, gameconfig "DropItem 0" read at Server.cpp:1460),
+// and so does this port by default (issue #487): the guards before the gate
+// still run in the legacy order, then the request is ignored — no
+// CNFDropItem, the item stays in the inventory.
 func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Header, payload []byte) {
 	e := w.Entity(s.Conn)
 	if e == nil || e.HP <= 0 || s.Mode != world.UserPlay {
@@ -38,7 +45,8 @@ func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Heade
 		return
 	}
 	if s.TradeMode != 0 {
-		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_DropItem.cpp:39-43
+		// _MSG_DropItem.cpp:39-43: the panel goes out even with isDropItem 0.
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
 		return
 	}
 
@@ -47,8 +55,12 @@ func (d *Dispatcher) dropItem(w *world.World, s *world.Session, _ protocol.Heade
 		return
 	}
 	if int(body.GridX) >= w.GridDim() || int(body.GridY) >= w.GridDim() {
-		d.notify(w, s, NoticeCantDropHere)
+		// _MSG_DropItem.cpp:45-50: logged only, nothing sent to the client.
+		d.log.Warn("err,wrong drop pos", "conn", s.Conn, "x", body.GridX, "y", body.GridY)
 		return
+	}
+	if !d.cfg.DropItem {
+		return // isDropItem == 0 (_MSG_DropItem.cpp:52-53): ignored, item stays
 	}
 	if int(body.SourType) == world.ItemPlaceEquip || int(body.SourType) != world.ItemPlaceCarry {
 		return // can't drop equipped directly; only CARRY in this batch
@@ -87,7 +99,7 @@ func (d *Dispatcher) getItem(w *world.World, s *world.Session, _ protocol.Header
 		return
 	}
 	if s.TradeMode != 0 {
-		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_GetItem.cpp:39-43
+		d.notify(w, s, NoticeCantAutoTrade)
 		return
 	}
 
@@ -2588,7 +2600,7 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 		return
 	}
 	if s.TradeMode != 0 {
-		d.sendClientMessage(w, s, cantWhenAutoTrade) // _MSG_TradingItem.cpp:39-43
+		d.notify(w, s, NoticeCantAutoTrade)
 		return
 	}
 	var body protocol.MsgTradingItemBody

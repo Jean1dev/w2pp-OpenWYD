@@ -125,16 +125,24 @@ const (
 
 	cantWithArmor = "No momento voc\xea n\xe3o pode equipar arma e armadura." // _NN_Cant_with_armor (205)
 
+	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda." // _NN_CantWhenAutoTrade (170), typo as in the table
+
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+
+	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
+	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
+	nightLimited    = "H\xe1 muitos jogadores."                     // _NN_Night_Limited (349)
+
+	// nightmareNoEntries is a literal in _MSG_UseItem.cpp:2792, not a table entry.
+	nightmareNoEntries = "Entrada n\xe3o permitida. Cheque sua quantidade de entradas com o comando /nt" //nolint:misspell // Portuguese legacy text
 )
 
 // Personal shop (autotrade) texts (Language.txt, Windows-1252), sent through
 // sendClientMessage like _MSG_SendAutoTrade.cpp / _MSG_ReqBuy.cpp do. The
-// "possiível" typo in cantWhenAutoTrade is the legacy table's own. The shop's
-// _NN_OnlyVillage is onlyVillage (healer.go).
+// cantWhenAutoTrade (170) is declared above, with the DropItem texts. The
+// shop's _NN_OnlyVillage is onlyVillage (healer.go).
 const (
 	noSpaceToTrade    = "N\xe3o h\xe1 espa\xe7o no invent\xe1rio para realizar transa\xe7\xf5es." // _NN_You_Have_No_Space_To_Trade (86)
-	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda."                          // _NN_CantWhenAutoTrade (170)
 	itemSold          = "O item foi vendido."                                                     // _NN_ItemSold (171)
 	cantGetMoreThan2G = "N\xe3o \xe9 poss\xedvel armazenar mais que 2 bilh\xf5es de Gold."        // _NN_Cant_get_more_than_2G (273)
 )
