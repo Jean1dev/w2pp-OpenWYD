@@ -295,6 +295,73 @@ func TestWaterOriginBoundaries(t *testing.T) {
 	}
 }
 
+// TestWaterRefusalTexts pins issue #474: each refusal is a MessagePanel with
+// HEADER.ID 0 and the Language.txt text, followed by the scroll sent back
+// unchanged, with no teleport (_MSG_UseItem.cpp:1750-1777).
+func TestWaterRefusalTexts(t *testing.T) {
+	room := waterPositions[1][0]
+	tests := []struct {
+		name  string
+		setup func(d *Dispatcher, w *world.World)
+		want  string
+	}{
+		{"outside entrance and rooms", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 2088, 2098) // Armia
+		}, cantUseThatHere},
+		{"party member", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			w.Entity(1).Leader = 2
+		}, partyLeaderOnly},
+		{"room occupied", func(_ *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			w.SetEntityPos(2, room[0], room[1])
+		}, someoneIsOnQuest},
+		{"empty room with running timer", func(d *Dispatcher, w *world.World) {
+			w.SetEntityPos(1, 1965, 1773)
+			d.waterRooms[1][0] = waterRoom{left: 10}
+		}, someoneIsOnQuest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, d, w := startWaterServer(t)
+			a := enterWorldAs(t, addr, "tester")
+			defer a.Close()
+			b := enterWorldAs(t, addr, "tradeb")
+			defer b.Close()
+			drainWaterClient(b)
+			item := world.Item{Index: 777, Effects: [3]world.Effect{{Effect: efAmount, Value: 2}}}
+			runInLoop(t, w, func() {
+				w.SetEntityPos(2, 100, 100)
+				w.Entity(1).Carry[0] = item
+				tt.setup(d, w)
+			})
+			drain(t, a)
+			body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0}
+			send(t, a, protocol.MsgUseItem, body.Encode())
+			expectPanel(t, a, tt.want)
+			ty, slot, ok := readMaybe(t, a)
+			if !ok || ty != protocol.MsgSendItem {
+				t.Fatalf("after panel got %#x ok=%v, want SendItem", ty, ok)
+			}
+			if le16(slot[4:6]) != 777 || slot[7] != 2 {
+				t.Errorf("scroll sent back = %v, want 777 x2", slot)
+			}
+			if ty, _, ok := readMaybe(t, a); ok {
+				t.Errorf("unexpected %#x after refusal", ty)
+			}
+			runInLoop(t, w, func() {
+				e := w.Entity(1)
+				if e.Carry[0] != item {
+					t.Errorf("scroll changed: %+v", e.Carry[0])
+				}
+				if e.X == room[0] && e.Y == room[1] {
+					t.Error("refused use teleported the player")
+				}
+			})
+		})
+	}
+}
+
 func TestWaterBossRNG(t *testing.T) {
 	addr, d, w := startWaterServer(t)
 	c := enterWorld(t, addr)
@@ -437,5 +504,64 @@ func TestWaterReleaseContent(t *testing.T) {
 	// Compile-time guarantee that the handler and formula category order agree.
 	if level.WaterNormal != 0 || level.WaterMystic != 1 || level.WaterArcane != 2 {
 		t.Fatal("water tier mapping")
+	}
+}
+
+// TestWaterRoomTimerMatchesStartTime pins the room countdown to the
+// _MSG_StartTime the client shows (WaterClear1*2 s, _MSG_UseItem.cpp:1779):
+// one 1 s world tick at a time, the party must still be inside one tick
+// before the deadline and be returned exactly on it (issue #473).
+func TestWaterRoomTimerMatchesStartTime(t *testing.T) {
+	cases := []struct {
+		name        string
+		room        int
+		left        int // WaterClear1 as useWaterScroll sets it
+		wantSeconds int
+	}{
+		{"room 0", 0, 30, 60},
+		{"room 1", 1, 30, 60},
+		{"room 2", 2, 30, 60},
+		{"room 3", 3, 30, 60},
+		{"room 4", 4, 30, 60},
+		{"room 5", 5, 30, 60},
+		{"room 6", 6, 30, 60},
+		{"room 7", 7, 30, 60},
+		{"central", 8, 15, 30},
+	}
+	addr, d, w := startWaterServer(t)
+	c := enterWorldAs(t, addr, "tester")
+	defer c.Close()
+	drainWaterClient(c)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Errorf+return: Fatal would Goexit the world loop goroutine.
+			runInLoop(t, w, func() {
+				if got := tc.left * 2; got != tc.wantSeconds {
+					t.Errorf("StartTime=%d s, want %d", got, tc.wantSeconds)
+					return
+				}
+				e := w.Entity(1)
+				p := waterPositions[1][tc.room]
+				w.SetEntityPos(1, p[0], p[1])
+				d.waterRooms[1][tc.room] = waterRoom{left: tc.left}
+				d.tickCount = 0 // the use lands right after a countdown tick
+				for sec := 1; sec <= tc.wantSeconds; sec++ {
+					d.tickCount++ // as Tick does before tickWater (mobai.go)
+					d.tickWater(w)
+					returned := e.X == 1965 && e.Y == 1769
+					if sec < tc.wantSeconds && returned {
+						t.Errorf("returned after %d s, want %d s", sec, tc.wantSeconds)
+						return
+					}
+					if sec == tc.wantSeconds && !returned {
+						t.Errorf("still in room after %d s (left=%d)", sec, d.waterRooms[1][tc.room].left)
+						return
+					}
+				}
+				if d.waterRooms[1][tc.room].left != 0 {
+					t.Errorf("room state not cleared: left=%d", d.waterRooms[1][tc.room].left)
+				}
+			})
+		})
 	}
 }

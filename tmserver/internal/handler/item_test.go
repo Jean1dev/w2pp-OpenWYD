@@ -83,8 +83,32 @@ func getFrame(t *testing.T, c net.Conn, itemID int32, destPos int) {
 	send(t, c, protocol.MsgGetItem, body.Encode())
 }
 
+// startServerDropItem is a test server with the isDropItem gate on (-drop-item),
+// for the tests that need an item on the floor; the default is off (issue #487).
+func startServerDropItem(t *testing.T, persist world.Persistence) (string, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	d := New(Config{Log: log, DropItem: true})
+	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = w.Serve(ctx, ln); close(done) }()
+	return ln.Addr().String(), func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("server did not stop")
+		}
+	}
+}
+
 func TestDropAndGet(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -102,7 +126,7 @@ func TestDropAndGet(t *testing.T) {
 }
 
 func TestDropBlacklisted(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(508)) // 508 is non-droppable
+	addr, stop := startServerDropItem(t, itemDB(508)) // 508 is non-droppable
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -127,7 +151,7 @@ func TestGetDecayed(t *testing.T) {
 }
 
 func TestGetTooFar(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -145,7 +169,7 @@ func TestGetTooFar(t *testing.T) {
 // TestDupRace proves the atomic claim: two gets of the same ground item ⇒ exactly
 // one CNFGetItem, the other DecayItem (the loop serializes them).
 func TestDupRace(t *testing.T) {
-	addr, stop, _ := startServerClock(t, itemDB(1100))
+	addr, stop := startServerDropItem(t, itemDB(1100))
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -2194,21 +2218,68 @@ func startServerAdamantita(t *testing.T, persist world.Persistence, vols, unique
 	}
 }
 
-// TestUseAdamantitaWrongTier rejects an Adamantita family item combined onto a
-// target whose nUnique doesn't match the source's tier: no consumption, the
-// dust-refine-style reject re-syncs the SOURCE slot (refineReject), and the
-// target is left untouched (no resync at all, matching the legacy's SendItem-only-
-// on-the-source behavior for this guard).
+// TestUseAdamantitaWrongTier is the issue #482 regression: a Spinner/Beril/
+// Tectita/Adamantita (Type 0..3) on a target whose nUnique is -1 or buckets to
+// another tier puts the stone back (SendItem) and then sends
+// _NN_Only_Level1_Armor + Type through SendClientMessage (HEADER.ID 0), in the
+// legacy order (_MSG_UseItem.cpp:1132-1136, :1201-1205). The target is untouched.
 func TestUseAdamantitaWrongTier(t *testing.T) {
+	tests := []struct {
+		name    string
+		stone   int16
+		nUnique int
+		want    string
+	}{
+		{"spinner on tier 1", 575, 6, onlyLevelArmor[0]},
+		{"spinner no unique", 575, -1, onlyLevelArmor[0]},
+		{"beril on tier 0", 576, 5, onlyLevelArmor[1]},
+		{"beril no unique", 576, -1, onlyLevelArmor[1]},
+		{"tectita on tier 3", 577, 10, onlyLevelArmor[2]},
+		{"tectita no unique", 577, -1, onlyLevelArmor[2]},
+		{"adamantita on tier 0", 578, 5, onlyLevelArmor[3]},
+		{"adamantita no unique", 578, -1, onlyLevelArmor[3]},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
+			st.Carry[0] = world.Item{Index: tt.stone}
+			st.Carry[1] = world.Item{Index: 900}
+			db.loadResult = st
+			addr, stop := startServerAdamantita(t, db,
+				map[int]int{int(tt.stone): volAdamantita},
+				map[int]int{900: tt.nUnique},
+				map[int]int{900: 2},
+				nil,
+			)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0, DestType: world.ItemPlaceCarry, DestPos: 1}
+			send(t, c, protocol.MsgUseItem, body.Encode())
+
+			src := expect(t, c, protocol.MsgSendItem)
+			if le16(src[2:4]) != 0 || le16(src[4:6]) != uint16(tt.stone) {
+				t.Errorf("source resync = slot %d item %d, want slot 0 item %d (unconsumed)", le16(src[2:4]), le16(src[4:6]), tt.stone)
+			}
+			expectPanel(t, c, tt.want)
+		})
+	}
+}
+
+// TestUseAdamantitaBadGrade: a matching tier whose Grade is outside 1..3 puts
+// the stone back and sends _NN_Cant_Refine_More (_MSG_UseItem.cpp:1195-1199).
+func TestUseAdamantitaBadGrade(t *testing.T) {
 	db := newDB()
 	st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
-	st.Carry[0] = world.Item{Index: 578} // Adamantita, Type = 578-575 = 3
-	st.Carry[1] = world.Item{Index: 900} // target: nUnique buckets to Type 0, not 3
+	st.Carry[0] = world.Item{Index: 575} // Spinner, Type 0
+	st.Carry[1] = world.Item{Index: 900}
 	db.loadResult = st
 	addr, stop := startServerAdamantita(t, db,
-		map[int]int{578: volAdamantita},
+		map[int]int{575: volAdamantita},
 		map[int]int{900: 5}, // bucket 0
-		map[int]int{900: 2},
+		map[int]int{900: 4}, // Grade out of 1..3
 		nil,
 	)
 	defer stop()
@@ -2218,14 +2289,11 @@ func TestUseAdamantitaWrongTier(t *testing.T) {
 	body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0, DestType: world.ItemPlaceCarry, DestPos: 1}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
-	notice := expect(t, c, protocol.MsgMessageBoxOk)
-	if noticeCode(t, notice) != NoticeCantRefineMore {
-		t.Errorf("notice = %d, want NoticeCantRefineMore", noticeCode(t, notice))
-	}
 	src := expect(t, c, protocol.MsgSendItem)
-	if le16(src[2:4]) != 0 || le16(src[4:6]) != 578 {
-		t.Errorf("source resync = slot %d item %d, want slot 0 item 578 (unconsumed)", le16(src[2:4]), le16(src[4:6]))
+	if le16(src[2:4]) != 0 || le16(src[4:6]) != 575 {
+		t.Errorf("source resync = slot %d item %d, want slot 0 item 575", le16(src[2:4]), le16(src[4:6]))
 	}
+	expectPanel(t, c, cantRefineMore)
 }
 
 // TestUseAdamantitaMatchingTierConsumes rolls an Adamantita combine on a matching,
@@ -2314,10 +2382,8 @@ func TestUseWaterScrollOutsideEntranceRejected(t *testing.T) {
 	body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
-	notice := expect(t, c, protocol.MsgMessageBoxOk)
-	if noticeCode(t, notice) != NoticeCantUseHere {
-		t.Errorf("notice = %d, want NoticeCantUseHere", noticeCode(t, notice))
-	}
+	// _NN_Cant_Use_That_Here panel (_MSG_UseItem.cpp:1752, issue #474).
+	expectPanel(t, c, cantUseThatHere)
 	item := expect(t, c, protocol.MsgSendItem)
 	if le16(item[4:6]) != 3182 || item[7] != 5 {
 		t.Errorf("resynced item = index %d amount %d, want 3182 amount 5 (unconsumed)", le16(item[4:6]), item[7])
@@ -2877,7 +2943,9 @@ func startServerClockVolGrid(t *testing.T, persist world.Persistence, vols map[i
 func recallScrollDB(lastCity int16, hp, mp int32, carry ...world.Item) *fakeDB {
 	db := newDB()
 	st := world.CharacterState{
-		Slot: 0, Name: "Hero", X: 5, Y: 5, LastCity: lastCity,
+		// Level FREEEXP: below it a Mortal recalls to the Armia newbie area
+		// (DoRecall, issue #493), not to lastCity.
+		Slot: 0, Name: "Hero", X: 5, Y: 5, LastCity: lastCity, Level: freeExpLevel,
 		HP: hp, MaxHP: 1000, MP: mp, MaxMP: 500,
 	}
 	for i, it := range carry {
@@ -3201,5 +3269,102 @@ func TestUsePortalScrollBlockedFromPesadeloSavePoint(t *testing.T) {
 	item := expect(t, c, protocol.MsgSendItem)
 	if got := le16(item[4:6]); got != portal {
 		t.Errorf("carry slot 0 item = %d, want %d preserved (not consumed)", got, portal)
+	}
+}
+
+// startServerScrollAttrs is startServerClockVol with an AttributeMap loaded,
+// for the Gema/Portal 0x04 tile gate (issue #484).
+func startServerScrollAttrs(t *testing.T, persist world.Persistence, vols map[int]int, attrs *content.Grid) (string, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	d := New(Config{Log: log, ItemVolatiles: vols, Attrs: attrs})
+	w := world.New(world.Config{GridDim: 64}, log, persist, d.Handle)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = w.Serve(ctx, ln); close(done) }()
+	return ln.Addr().String(), func() {
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("server did not stop")
+		}
+	}
+}
+
+// TestScrollAttributeMapNoTeleportTile: the Gema Estelar and the Portal Scroll
+// both refuse on an AttributeMap tile with bit 0x04 below level 1000
+// (_MSG_UseItem.cpp:1371-1376,1433-1438) with _NN_Cant_Use_That_Here and a
+// SendItem of the untouched stack (issue #484); any other tile goes through.
+func TestScrollAttributeMapNoTeleportTile(t *testing.T) {
+	const (
+		gema, portal   = 700, 776
+		posX, posY     = 20, 20 // outside every city, WarArea and Pesadelo segment
+		saveX, saveY   = 40, 40
+		stack          = 3
+		dim            = content.AttributeMapDim
+		attrOtherFlags = 0x40 // PvP-arena bit: must not block the scrolls
+	)
+	cases := []struct {
+		name   string
+		item   int16
+		attr   byte
+		level  int
+		refuse bool
+	}{
+		{name: "portal on 0x04 tile refused", item: portal, attr: attrNoSummon, refuse: true},
+		{name: "portal on plain tile teleports", item: portal},
+		{name: "portal on other-flag tile teleports", item: portal, attr: attrOtherFlags},
+		{name: "portal on 0x04 tile at GM level teleports", item: portal, attr: attrNoSummon, level: 1000},
+		{name: "gema on 0x04 tile refused", item: gema, attr: attrNoSummon, refuse: true},
+		{name: "gema on plain tile saves", item: gema},
+		{name: "gema on 0x04 tile at GM level saves", item: gema, attr: attrNoSummon, level: 1000},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			attrs := &content.Grid{Dim: dim, Data: make([]byte, dim*dim)}
+			attrs.Data[posY/4*dim+posX/4] = tc.attr
+			db := gemaEstelarDB(posX, posY, saveX, saveY,
+				world.Item{Index: tc.item, Effects: [3]world.Effect{{Effect: efAmount, Value: stack}}})
+			db.loadResult.Level = tc.level
+			addr, stop := startServerScrollAttrs(t, db,
+				map[int]int{gema: volGemaEstelar, portal: volPortalScroll}, attrs)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			useItemFrame(t, c, 0)
+			if tc.refuse {
+				h, p, ok := readMaybeHeader(t, c)
+				if !ok || h.Type != protocol.MsgMessagePanel || h.ID != 0 || cstr(p) != cantUseThatHere {
+					t.Fatalf("got %#x id=%d %q ok=%v, want MessagePanel id 0 %q", h.Type, h.ID, cstr(p), ok, cantUseThatHere)
+				}
+				item := expect(t, c, protocol.MsgSendItem)
+				if got := le16(item[4:6]); got != uint16(tc.item) || item[6] != efAmount || item[7] != stack {
+					t.Errorf("slot = %d amount %d.%d, want %d with %d charges intact", got, item[6], item[7], tc.item, stack)
+				}
+				if ty, _, ok := readMaybe(t, c); ok {
+					t.Errorf("got %#x after the refusal, want nothing (no teleport/save)", ty)
+				}
+				return
+			}
+			item := expect(t, c, protocol.MsgSendItem)
+			if item[6] != efAmount || item[7] != stack-1 {
+				t.Errorf("amount = %d.%d, want one charge consumed", item[6], item[7])
+			}
+			if tc.item == portal {
+				if a := expectAction(t, c); a.TargetX != saveX || a.TargetY != saveY {
+					t.Errorf("teleport target = (%d,%d), want (%d,%d)", a.TargetX, a.TargetY, saveX, saveY)
+				}
+				return
+			}
+			if got := noticeCode(t, expect(t, c, protocol.MsgMessageBoxOk)); got != NoticeSetWarp {
+				t.Errorf("notice = %v, want NoticeSetWarp", got)
+			}
+		})
 	}
 }

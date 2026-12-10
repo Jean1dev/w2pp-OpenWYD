@@ -33,14 +33,14 @@ func perzenTemplate(grade uint8, input, reward int16) []byte {
 }
 
 // startServerPerzen is the clock harness with a Perzen NPC spawned at (5,5).
-func startServerPerzen(t *testing.T, persist world.Persistence, grade uint8, input, reward int16) (string, func(), int) {
+func startServerPerzen(t *testing.T, persist world.Persistence, grade uint8, input, reward int16, itemNames map[int]string) (string, func(), int) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	d := New(Config{Log: log})
+	d := New(Config{Log: log, ItemNames: itemNames})
 	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
 	npcID := w.SpawnMob(perzenTemplate(grade, input, reward), 5, 5)
 	if npcID < 0 {
@@ -908,7 +908,7 @@ func withMasterGriffTravelDelay(t *testing.T, delay time.Duration) {
 // reward mount in the same inventory slot.
 func TestPerzenExchange(t *testing.T) {
 	const input, reward = 4130, 3987 // Esfera da Sorte A → Thoroughbred(30d)
-	addr, stop, npcID := startServerPerzen(t, perzenDB(input), 9, input, reward)
+	addr, stop, npcID := startServerPerzen(t, perzenDB(input), 9, input, reward, nil)
 	defer stop()
 	c := enterWorld(t, addr)
 	defer c.Close()
@@ -923,17 +923,52 @@ func TestPerzenExchange(t *testing.T) {
 	}
 }
 
-// TestPerzenMissingItem: without the required item, the exchange is a no-op.
+// TestPerzenMissingItem: without the required item the inventory is untouched and
+// the NPC says _SN_BRINGITEM with g_pItemList[npc.Carry[0]].Name
+// (_MSG_Quest.cpp:2411-2416, issue #496).
 func TestPerzenMissingItem(t *testing.T) {
-	const input, reward = 4130, 3987
-	addr, stop, npcID := startServerPerzen(t, perzenDB(999), 9, input, reward) // wrong item in carry
-	defer stop()
-	c := enterWorld(t, addr)
-	defer c.Close()
+	tests := []struct {
+		name          string
+		grade         uint8
+		input, reward int16
+		names         map[int]string
+		want          string
+	}{
+		{
+			name: "mistico wants Esfera_da_Sorte(M)", grade: 8, input: 4129, reward: 3988,
+			names: map[int]string{4129: "Esfera_da_Sorte(M)"},
+			want:  "Voc\xea deve trazer o item Esfera_da_Sorte(M).",
+		},
+		{
+			name: "arcano wants Esfera_da_Sorte(A)", grade: 9, input: 4130, reward: 3987,
+			names: map[int]string{4128: "Esfera_da_Sorte(N)", 4130: "Esfera_da_Sorte(A)"},
+			want:  "Voc\xea deve trazer o item Esfera_da_Sorte(A).",
+		},
+		{
+			// No content tree: the line still goes out, like a zeroed g_pItemList entry.
+			name: "no item catalog", grade: 7, input: 4128, reward: 3987,
+			want: "Voc\xea deve trazer o item .",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr, stop, npcID := startServerPerzen(t, perzenDB(999), tt.grade, tt.input, tt.reward, tt.names) // wrong item in carry
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
 
-	questFrame(t, c, npcID)
-	if ty, _, ok := readMaybe(t, c); ok {
-		t.Errorf("exchange without the item produced %#x; should be a no-op", ty)
+			questFrame(t, c, npcID)
+			h, body, ok := readMaybeHeader(t, c)
+			if !ok || h.Type != protocol.MsgMessageChat || h.ID != uint16(npcID) {
+				t.Fatalf("reply = %+v received=%v; want MessageChat from NPC %d", h, ok, npcID)
+			}
+			if want := protocol.EncodeMessageChatBody(tt.want); string(body) != string(want) {
+				t.Errorf("say = %q, want %q", body, want)
+			}
+			if h, _, ok := readMaybeHeader(t, c); ok {
+				t.Errorf("unexpected extra frame %+v; inventory must stay untouched", h)
+			}
+		})
 	}
 }
 

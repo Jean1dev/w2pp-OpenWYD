@@ -199,6 +199,13 @@ func TestLoadItemList(t *testing.T) {
 	if l.Len() < 1000 {
 		t.Errorf("item count = %d, want >= 1000", l.Len())
 	}
+	// The Perzen spheres quoted by _SN_BRINGITEM (issue #496).
+	names := l.Names()
+	for idx, want := range map[int]string{4128: "Esfera_da_Sorte(N)", 4129: "Esfera_da_Sorte(M)", 4130: "Esfera_da_Sorte(A)"} {
+		if got := names[idx]; got != want {
+			t.Errorf("Names()[%d] = %q, want %q", idx, got, want)
+		}
+	}
 }
 
 func TestBaseEffects(t *testing.T) {

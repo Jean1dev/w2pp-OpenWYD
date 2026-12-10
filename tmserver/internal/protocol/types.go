@@ -172,6 +172,7 @@ const (
 	MsgBuy                Type = 0x0379 // 889  C↔S buy from NPC
 	MsgSell               Type = 0x037A // 890  C↔S sell to NPC
 	MsgCloseShop          Type = 0x0196 // 406  S→C close the shop window (signal, ID=ESCENE_FIELD; Basedef.h:2193)
+	MsgCloseCargo         Type = 0x019C // 412  S→C cargo refused/closed (bare signal, ID=ESCENE_FIELD; _MSG_TradingItem.cpp:51,57,68)
 	MsgDeposit            Type = 0x0388 // 904  C↔S deposit gold into cargo (MSG_STANDARDPARM)
 	MsgWithdraw           Type = 0x0387 // 903  C↔S withdraw gold from cargo (MSG_STANDARDPARM)
 	MsgUpdateCargoCoin    Type = 0x0339 // 825  S→C account cargo gold (_MSG_UpdateCargoCoin)
@@ -184,6 +185,7 @@ const (
 	MsgUpdateScore        Type = 0x0336 // 822  attributes/score update
 	MsgSetHpDam           Type = 0x018A // 394  S→C HP + floated heal/damage (affect ticks)
 	MsgSetHpMp            Type = 0x0181 // 385
+	MsgSetClan            Type = 0x0193 // 403  S→C mob's new Clan (MSG_STANDARDPARM, Basedef.h:1736)
 	MsgSendArchEffect     Type = 0x03B4 // 948  S↔C arch-created effect (MSG_STANDARDPARM)
 	MsgStartTime          Type = 0x03A1 // 929  S→C countdown signal (MSG_STANDARDPARM, Basedef.h:2526)
 	MsgEnvEffect          Type = 0x03A2 // 930  S→C area effect box (MSG_EnvEffect, Basedef.h:2529)

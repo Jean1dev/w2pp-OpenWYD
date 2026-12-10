@@ -165,8 +165,9 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		return
 	}
 
-	if isNewbieHelperNPC(npc) {
-		d.newbieHelperBuff(w, s, e, npc)
+	// CARBUNCLE_WIND (_MSG_Quest.cpp:110): the Ajudante* are Merchant 120.
+	if isCarbuncleNPC(npc) {
+		d.carbuncleWind(w, s, e, npc)
 		return
 	}
 
@@ -224,6 +225,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 	// PERZEN (Merchant 100, EF_GRADE0 ∈ {7,8,9}): the item exchange.
 	if npc.Merchant == 100 && npc.Grade >= 7 && npc.Grade <= 9 {
 		d.perzenExchange(w, s, npc)
+		return
+	}
+	// GUARDA_REAL_EVT1 (MOB.Merchant 100, EF_GRADE0 30): Bolsa da Sorte -> Baú
+	// de Runas (issue #462, _MSG_Quest.cpp:2665).
+	if isGuardaRealNPC(npc) {
+		d.guardaReal(w, s, e, npc)
 		return
 	}
 	if npc.Merchant == 23 {
@@ -318,6 +325,17 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 	// _MSG_Quest.cpp:2566).
 	if isGodGovernmentNPC(npc) {
 		d.godGovernment(w, s, e, npc)
+		return
+	}
+	// KINGDOM (MOB.Merchant 26): sair do reino (issue #463, _MSG_Quest.cpp:1128).
+	if isKingdomBrokerNPC(npc) {
+		d.kingdomBroker(w, s, e, int(confirm))
+		return
+	}
+	// ZAKUM (MOB.Merchant 30): quem está na quest do Castelo Zakum (issue
+	// #464, _MSG_Quest.cpp:239).
+	if isZakumNPC(npc) {
+		d.zakum(w, s, npc)
 		return
 	}
 	// GOLD_DRAGON (MOB.Merchant 4): Dragão Dourado (issue #459,
@@ -1288,8 +1306,11 @@ func (d *Dispatcher) perzenExchange(w *world.World, s *world.Session, npc *world
 		}
 	}
 	if slot < 0 {
-		// UNVERIFIED: the original SendSay shows "bring item <name>" dialogue; the
-		// _MSG_NPCQuiz/Say wire format is not captured, so we just no-op for now.
+		// The NPC names the item it wants: sprintf(_SN_BRINGITEM,
+		// g_pItemList[npc.Carry[0]].Name) + SendSay(npcIndex)
+		// (Source/Code/TMSrv/_MSG_Quest.cpp:2411-2416), i.e. a MessageChat with the
+		// NPC as speaker. Sent only to the asker, like the other quest-NPC replies.
+		d.sendNPCChatText(w, s, npc.ID, fmt.Sprintf(msgRuneQuestBring, d.itemNames[int(input)]))
 		d.log.Info("perzen: player lacks input item", "conn", s.Conn, "want", input)
 		return
 	}
