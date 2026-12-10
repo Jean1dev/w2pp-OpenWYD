@@ -118,10 +118,9 @@ func putShort(ef *world.Effect, v uint16) {
 // itself is never destroyed nor downgraded, it only accrues "pity" that raises
 // the next attempt's odds.
 //
-// Only the standard-equipment path is ported (issue #103). The legacy's four
-// other dust branches — sealed items (:224), celestial/HC (:385), arch stones
-// (:514) and +10..+14 earrings (:716) — all roll rand()%115 with the -15 fold and
-// destroy or reset the item on failure; they are deferred to their own issues.
+// The sealed (:224), celestial/HC (:385) and +9..+14 earring (:716) branches,
+// which destroy or reset the item on failure, live in refine_branches.go
+// (issue #483). The arch stones (:514) are unreachable: they carry EF_NOSANC.
 func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entity, body protocol.MsgUseItemBody, src, vol int) {
 	dst := d.itemSlot(w, s, e, int(body.DestType), int(body.DestPos))
 	if dst == nil || dst.Empty() {
@@ -161,6 +160,11 @@ func (d *Dispatcher) refineItem(w *world.World, s *world.Session, e *world.Entit
 	// Ori cannot touch an item already at +6 or above (:203).
 	if vol == volDustOri && level >= oriMaxSanc {
 		d.refineDustReject(w, s, e, src, cantRefineMore)
+		return
+	}
+	// The sealed, celestial and +9..+14 earring branches come before the +9 wall
+	// (:224, :385, :716; refine_branches.go).
+	if d.refineRiskBranch(w, s, e, dst, body, src, vol, level) {
 		return
 	}
 	// +9 is the dust path's wall. +10 is allowed through as the one special case
