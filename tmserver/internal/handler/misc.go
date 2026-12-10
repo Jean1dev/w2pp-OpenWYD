@@ -338,6 +338,13 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.zakum(w, s, npc)
 		return
 	}
+	// GOLD_DRAGON (MOB.Merchant 4): Dragão Dourado (issue #459,
+	// _MSG_Quest.cpp:1471). Por último: o byte 4 também está em NPCs que as
+	// rotas acima já atendem pelo CurrentScore.Merchant.
+	if isGoldDragonNPC(npc) {
+		d.goldDragon(w, s, e, npc)
+		return
+	}
 	d.log.Debug("quest NPC not implemented", "conn", s.Conn, "npc", npcIndex, "merchant", npc.Merchant, "grade", npc.Grade)
 }
 
