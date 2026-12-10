@@ -327,6 +327,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.godGovernment(w, s, e, npc)
 		return
 	}
+	// ARZAN_DRAGON (MOB.Merchant 62): Griupan por gold e materiais (issue #458,
+	// _MSG_Quest.cpp:1398).
+	if isArzanDragonNPC(npc) {
+		d.arzanDragon(w, s, e, npc)
+		return
+	}
 	// KINGDOM (MOB.Merchant 26): sair do reino (issue #463, _MSG_Quest.cpp:1128).
 	if isKingdomBrokerNPC(npc) {
 		d.kingdomBroker(w, s, e, int(confirm))
