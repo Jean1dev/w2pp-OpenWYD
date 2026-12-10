@@ -2382,10 +2382,8 @@ func TestUseWaterScrollOutsideEntranceRejected(t *testing.T) {
 	body := protocol.MsgUseItemBody{SourType: world.ItemPlaceCarry, SourPos: 0}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
-	notice := expect(t, c, protocol.MsgMessageBoxOk)
-	if noticeCode(t, notice) != NoticeCantUseHere {
-		t.Errorf("notice = %d, want NoticeCantUseHere", noticeCode(t, notice))
-	}
+	// _NN_Cant_Use_That_Here panel (_MSG_UseItem.cpp:1752, issue #474).
+	expectPanel(t, c, cantUseThatHere)
 	item := expect(t, c, protocol.MsgSendItem)
 	if le16(item[4:6]) != 3182 || item[7] != 5 {
 		t.Errorf("resynced item = index %d amount %d, want 3182 amount 5 (unconsumed)", le16(item[4:6]), item[7])

@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"fmt"
-
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
@@ -76,45 +74,42 @@ func sendWaterTime(w *world.World, s *world.Session, left int) {
 	w.SendTo(s, protocol.Header{Type: protocol.MsgStartTime, ID: protocol.IDScene}, protocol.EncodeStandardParm(int32(left*2)))
 }
 
+// waterRefuse mirrors the legacy refusal pair: SendClientMessage with a
+// Language.txt text, then SendItem to give the untouched scroll back
+// (_MSG_UseItem.cpp:1752-1753, 1759-1760, 1773-1774).
 func (d *Dispatcher) waterRefuse(w *world.World, s *world.Session, e *world.Entity, src int, message string) {
-	if message == "" {
-		d.notify(w, s, NoticeCantUseHere)
-	} else {
-		w.SendTo(s, protocol.Header{Type: protocol.MsgMessageChat, ID: 0}, protocol.EncodeMessageChatBody(message))
-	}
+	d.sendClientMessage(w, s, message)
 	d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
 }
 
 func (d *Dispatcher) useWaterScroll(w *world.World, s *world.Session, e *world.Entity, src, vol int) {
 	tier, room, ok := waterScroll(vol)
 	if !ok || !waterOriginAllowed(tier, room, e.X, e.Y) {
-		d.waterRefuse(w, s, e, src, "")
+		d.waterRefuse(w, s, e, src, cantUseThatHere) // _MSG_UseItem.cpp:1750-1754
 		return
 	}
 	if e.Leader > 0 {
-		d.waterRefuse(w, s, e, src, "Somente o l\xedder do grupo pode usar o pergaminho.")
+		d.waterRefuse(w, s, e, src, partyLeaderOnly) // _MSG_UseItem.cpp:1757-1762
 		return
 	}
 	box := waterBox(tier, room)
-	occupants, name := 0, ""
+	occupants := 0
 	w.ForEachPlaying(-1, func(_ *world.Session, player *world.Entity) {
 		if box.contains(player.X, player.Y) {
 			occupants++
-			name = player.Name
 		}
 	})
 	state := &d.waterRooms[tier][min(room, 8)]
+	// The legacy only counts players inside (GetUserInArea, _MSG_UseItem.cpp:1767-1777).
+	// The rewrite also refuses an empty room whose timer still runs, so a new
+	// run cannot overlap the old one; it reuses the same legacy text.
 	if occupants != 0 || state.left != 0 {
-		message := "Esta sala est\xe1 em uso. Aguarde o t\xe9rmino da atividade."
-		if occupants > 0 {
-			message = fmt.Sprintf("%s e mais %d jogador(es) est\xe3o nesta sala.", name, occupants-1)
-		}
-		d.waterRefuse(w, s, e, src, message)
+		d.waterRefuse(w, s, e, src, someoneIsOnQuest)
 		return
 	}
 	dest := waterPositions[tier][min(room, 8)]
 	if int(dest[0]) >= w.GridDim() || int(dest[1]) >= w.GridDim() {
-		d.waterRefuse(w, s, e, src, "")
+		d.waterRefuse(w, s, e, src, cantUseThatHere)
 		return
 	}
 	base := waterGeneratorBase[tier]

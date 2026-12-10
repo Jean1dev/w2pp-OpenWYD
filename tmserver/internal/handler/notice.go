@@ -130,6 +130,10 @@ const (
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
 
+	// someoneIsOnQuest has no format verb: the legacy sprintf passes the
+	// occupant's name and count (_MSG_UseItem.cpp:1771) but they never print.
+	someoneIsOnQuest = "Outros jogadores j\xe1 est\xe3o realizando esta quest." // _NN_Someone_is_on_quest (295)
+
 	onlyByWaterScroll = "Requer o uso do Pergaminho da \xc1gua para entrar na Zona Elemental." // _NN_Only_By_Water_Scroll (228)
 
 	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
