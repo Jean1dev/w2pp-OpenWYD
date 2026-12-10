@@ -47,15 +47,37 @@ type ExpEvents struct {
 // ±15% newbie swing → Celestial EXP multiplier (celestial tiers only; the
 // Celestial EXP floor applies to the GetExpApply value, see celestial_exp.go).
 //
-// Not modeled (deferred with the systems they belong to): the party split and
-// its g_EmptyMob/PARTYBONUS factor, the fairy-pet bonus, the RvR-war +5%, and
-// the DayLog/Hold banking (:1386-1408).
+// The party split itself is PartyExpReward; the g_EmptyMob/PARTYBONUS factor
+// never reaches a recipient (isExp is recomputed per member, :1274).
+// Not modeled (deferred with the systems they belong to): the fairy-pet bonus,
+// the RvR-war +5%, and the DayLog/Hold banking (:1386-1408).
 func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, ev ExpEvents) int64 {
-	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus, ev)
+	return PartyExpReward(mobExp, killerLevel, mobLevel, classMaster, KillerExpCap(mobExp, killerLevel, mobLevel, classMaster, ev), expBonus, ev)
+}
+
+// KillerExpCap is eMob of the general-field distribution: the KILLER's
+// GetExpApply value (MobKilled.cpp:405,422), computed once per kill. It caps
+// every party member's reward after the ×0.6 stage (:1360), so a low-level
+// member grouped with a higher-level killer is held to the killer's rating of
+// the mob, not its own. The Celestial EXP floor applies to it as it does to the
+// member's isExp (same as WaterExpKillerCap).
+func KillerExpCap(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, ev ExpEvents) int64 {
+	return celestialExpApply(ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel), mobExp, classMaster, ev)
+}
+
+// PartyExpReward is one recipient's share of a general-field kill
+// (MobKilled.cpp:1272-1425): the recipient's own level and tier drive
+// GetExpApply, the ×450/(30+myLevel) scaling and the tier divisors, while the
+// cap (killerCap, see KillerExpCap) and the item bonus (killerBonus,
+// pMob[conn].ExpBonus at :1362) are the killer's. Each member is paid the full
+// share — the legacy does not divide by party size.
+func PartyExpReward(mobExp int64, memberLevel, mobLevel int32, classMaster uint8, killerCap int64, killerBonus int32, ev ExpEvents) int64 {
+	exp := soloBaseExp(mobExp, memberLevel, mobLevel, classMaster, killerCap, killerBonus, ev)
 	if exp <= 0 {
 		return 0
 	}
-	if ev.NewbieEvent && killerLevel < 100 && !isCelestialTier(classMaster) {
+	// The newbie +25% reads the recipient's level and tier (:1372).
+	if ev.NewbieEvent && memberLevel < 100 && !isCelestialTier(classMaster) {
 		exp += exp / 4
 	}
 	if ev.DoubleMode {
@@ -83,7 +105,14 @@ func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8,
 // and the newbie ±15% (×0.425 on a default server) are skipped, and so is
 // DOUBLEMODE. The product is capped at the (0,10M] award gate.
 func TrainingFieldExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, mult int64) int64 {
-	exp := soloBaseExp(mobExp, killerLevel, mobLevel, classMaster, expBonus, ExpEvents{})
+	return PartyTrainingFieldExpReward(mobExp, killerLevel, mobLevel, classMaster, KillerExpCap(mobExp, killerLevel, mobLevel, classMaster, ExpEvents{}), expBonus, mult)
+}
+
+// PartyTrainingFieldExpReward is TrainingFieldExpReward for one party member:
+// the member's own level/tier with the killer's cap and item bonus, exactly as
+// PartyExpReward splits the general-field reward.
+func PartyTrainingFieldExpReward(mobExp int64, memberLevel, mobLevel int32, classMaster uint8, killerCap int64, killerBonus int32, mult int64) int64 {
+	exp := soloBaseExp(mobExp, memberLevel, mobLevel, classMaster, killerCap, killerBonus, ExpEvents{})
 	if exp <= 0 || mult <= 0 {
 		return 0
 	}
@@ -95,17 +124,15 @@ func TrainingFieldExpReward(mobExp int64, killerLevel, mobLevel int32, classMast
 
 // soloBaseExp is the event-independent head of the general-field pipeline:
 // everything up to and including the item exp bonus. ev only contributes the
-// Celestial EXP floor, applied to the GetExpApply value before it feeds both
-// the reward and its eMob cap.
-func soloBaseExp(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, expBonus int32, ev ExpEvents) int64 {
-	isExp := celestialExpApply(ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel), mobExp, classMaster, ev)
+// Celestial EXP floor, applied to the recipient's GetExpApply value. eMob is
+// the killer's GetExpApply (KillerExpCap); for the killer itself both are the
+// same expression (:1276 and :1360).
+func soloBaseExp(mobExp int64, memberLevel, mobLevel int32, classMaster uint8, eMob int64, expBonus int32, ev ExpEvents) int64 {
+	isExp := celestialExpApply(ExpApply(mobExp, ExpApplyLevel(memberLevel, classMaster), mobLevel), mobExp, classMaster, ev)
 	if isExp <= 0 {
 		return 0
 	}
-	// Solo: the killer is the only party member, so the per-member cap eMob is
-	// its own GetExpApply value (:1276 and :1360 compute the same expression).
-	eMob := isExp
-	myLevel := int64(killerLevel)
+	myLevel := int64(memberLevel)
 	if classMaster != classMortal && classMaster != classArch {
 		myLevel += int64(MaxLevel) + 1
 	}
