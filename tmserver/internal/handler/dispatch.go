@@ -101,6 +101,10 @@ type Config struct {
 	ItemGrades map[int]int
 	ItemExtra  map[int]int
 
+	// ItemNames maps item index → Name (g_pItemList[].Name, raw Windows-1252), for
+	// NPC lines that quote an item (_SN_BRINGITEM). When nil the name is empty.
+	ItemNames map[int]string
+
 	// SancRate is the dust-refine success table (Common/Settings/SancRate.txt over
 	// the Basedef.cpp defaults; *content.SancRate satisfies it). When nil the
 	// compiled defaults are used, so refine still works without a mounted content
@@ -147,6 +151,13 @@ type Config struct {
 	// best-effort Castle/Zakum port disabled.
 	CastleQuests []content.CastleQuest
 
+	// DropItem is the legacy isDropItem gate (_MSG_DropItem.cpp:52-53): when
+	// false — the zero value, matching the reference server's "DropItem 0"
+	// (Server.cpp:686, :1460) — MSG_DropItem is ignored after its guards and the
+	// item stays in the inventory (issue #487). Server-made ground items
+	// (GetItem) are unaffected.
+	DropItem bool
+
 	// EventRNGSeed seeds the dedicated world-event stream (see Dispatcher.eventRNG).
 	// Zero keeps the fixed worldEventRNGSeed, which is what tests want; main.go
 	// passes the wall clock so the weather sequence is not replayed identically
@@ -182,6 +193,7 @@ type Dispatcher struct {
 	itemUnique      map[int]int                  // item index → nUnique (EF_DAMAGEADD gate)
 	itemGrades      map[int]int                  // item index → Grade (ExpBonus)
 	itemExtra       map[int]int                  // item index → Extra (Anct/Adamantita combine result)
+	itemNames       map[int]string               // item index → Name (NPC item lines)
 	sancRate        refine.RateTable             // dust-refine success table (g_pSancRate)
 	expEvents       level.ExpEvents              // global EXP event flags
 	fieldExp        int64                        // training-grounds EXP multiplier (0 = off)
@@ -248,6 +260,10 @@ type Dispatcher struct {
 	// Typed as the interface (not *rng.MSVC) so tests can substitute a scripted
 	// or counting generator; production always holds an MSVC.
 	eventRNG worldevents.Rand
+
+	// treasures is g_pTreasure[8] (Server.cpp:580), the Dragão Dourado swap
+	// table (golddragon.go). Zero like the shipped gameconfig.txt; loop-only.
+	treasures [8]treasureEntry
 }
 
 // worldEventRNGSeed is the fallback seed for eventRNG, used when Config leaves
@@ -315,6 +331,7 @@ func New(cfg Config) *Dispatcher {
 		itemUnique:       cfg.ItemUnique,
 		itemGrades:       cfg.ItemGrades,
 		itemExtra:        cfg.ItemExtra,
+		itemNames:        cfg.ItemNames,
 		sancRate:         cfg.SancRate,
 		expEvents:        cfg.ExpEvents,
 		fieldExp:         cfg.TrainingFieldExp,

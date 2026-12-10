@@ -62,15 +62,21 @@ func (d *Dispatcher) sendAutoTrade(w *world.World, s *world.Session, _ protocol.
 		d.removeTrade(w, s)
 		return
 	}
-	// Can't open a shop mid-trade or while one is already open.
-	if s.Trade.Active || s.TradeMode != 0 {
-		d.notify(w, s, NoticeCantAutoTrade)
+	// Can't open a shop mid-trade or while one is already open. Mid-trade the
+	// legacy silently cancels the trade on both sides (_MSG_SendAutoTrade.cpp:33-38);
+	// with a shop already open it answers _NN_CantWhenAutoTrade (:40-44).
+	if s.Trade.Active {
+		d.removeTrade(w, s)
+		return
+	}
+	if s.TradeMode != 0 {
+		d.sendClientMessage(w, s, cantWhenAutoTrade)
 		return
 	}
 	village := world.Village(e.X, e.Y)
 	if village < 0 || village > 4 || inAutoTradeForbiddenRect(e.X, e.Y) {
 		d.removeTrade(w, s)
-		d.notify(w, s, NoticeOnlyVillage)
+		d.sendClientMessage(w, s, onlyVillage) // _MSG_SendAutoTrade.cpp:57-69
 		return
 	}
 	var body protocol.MsgSendAutoTradeBody
@@ -104,12 +110,21 @@ func (d *Dispatcher) sendAutoTrade(w *world.World, s *world.Session, _ protocol.
 		if pos < 0 || pos >= world.MaxCargo {
 			return
 		}
+		// EF_NOTRADE (instance + ItemList, BASE_GetItemAbility) refuses with
+		// _NN_Cant_MoveItem and leaves any trade state alone. The legacy tests the
+		// offered copy, before the memcmp below (_MSG_SendAutoTrade.cpp:85-89).
+		offer := world.Item{Index: ws.Item.Index}
+		for k, ef := range ws.Item.Effects {
+			offer.Effects[k] = world.Effect(ef)
+		}
+		if d.itemAbility(offer, efNoTrade) != 0 {
+			d.sendClientMessage(w, s, cantMoveItem)
+			return
+		}
 		// memcmp the offer against the real Cargo item (anti item-swap). Also blocks
 		// double-listing the same Cargo slot: a later slot that reuses pos would still
 		// match the (unchanged) Cargo item, but the buy path clears both on sale, so a
 		// duplicate reference just goes empty on the first purchase.
-		// TODO(#115): also reject EF_NOTRADE items — the effect id is not in our
-		// partial ItemEffect.h/catalog yet, so the blacklist is the only gate for now.
 		if !sameItem(ws.Item, cargo.Items[pos]) {
 			d.removeTrade(w, s)
 			return
@@ -202,17 +217,22 @@ func (d *Dispatcher) reqBuy(w *world.World, s *world.Session, _ protocol.Header,
 		d.removeTrade(w, s)
 		return
 	}
+	// Refusals are SendClientMessage panels with the Language.txt texts
+	// (_MSG_ReqBuy.cpp:90-119).
 	if e.Coin < m.Price {
-		d.notify(w, s, NoticeNotEnoughMoney)
+		d.sendClientMessage(w, s, notEnoughMoney)
 		return
 	}
 	if int64(sellerCargo.Coin)+int64(m.Price) > maxCoin {
-		d.notify(w, s, NoticeCantGetMore2G)
+		d.sendClientMessage(w, s, cantGetMoreThan2G)
 		return
 	}
+	// The legacy never reaches this message: its scan stops at MAX_CARRY-4 but
+	// tests i == MAX_CARRY (_MSG_ReqBuy.cpp:107-119). Refusing is the intent and
+	// avoids writing past the active inventory, so the text is sent here.
 	dst := firstFreeTradeSlot(e)
 	if dst < 0 {
-		d.notify(w, s, NoticeNoSpaceToTrade)
+		d.sendClientMessage(w, s, noSpaceToTrade)
 		return
 	}
 
@@ -234,7 +254,7 @@ func (d *Dispatcher) reqBuy(w *world.World, s *world.Session, _ protocol.Header,
 	w.Send(seller, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceCargo, cpos, protocol.SelItem{}))
 	w.Send(seller, protocol.MsgUpdateCargoCoin, protocol.EncodeUpdateCargoCoin(sellerCargo.Coin))
 	w.BroadcastInView(targetID, protocol.MsgItemSold, protocol.EncodeStandardParm2(int32(targetID), int32(pos)))
-	d.notify(w, seller, NoticeItemSold)
+	d.sendClientMessage(w, seller, itemSold) // _MSG_ReqBuy.cpp:193
 	d.log.Info("autotrade buy", "buyer", s.Conn, "seller", targetID, "item", cargoItem.Index, "price", m.Price, "tax", imposto)
 }
 

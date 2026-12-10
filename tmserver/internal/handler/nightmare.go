@@ -121,8 +121,11 @@ func nightmareClass(kind int, class uint8) bool {
 
 func (d *Dispatcher) useNightmareScroll(w *world.World, s *world.Session, e *world.Entity, src, kind int) {
 	d.tickNightmare(w)
+	// Every legacy refusal is SendClientMessage + SendItem (_MSG_UseItem.cpp:
+	// 2548-2866): a HEADER.ID 0 panel, the only one the 7662 client shows
+	// (TMScene.cpp:1371), then the slot refresh that hands the ticket back.
 	reject := func(message string) {
-		w.Send(s, protocol.MsgMessagePanel, protocol.EncodeMessagePanelBody(message))
+		d.sendClientMessage(w, s, message)
 		d.sendSlot(w, s, world.ItemPlaceCarry, src, e.Carry[src])
 	}
 	if s.Trade.Active || s.TradeMode != 0 {
@@ -130,11 +133,11 @@ func (d *Dispatcher) useNightmareScroll(w *world.World, s *world.Session, e *wor
 		return
 	}
 	if e.X/128 != nightmareOrigins[kind][0] || e.Y/128 != nightmareOrigins[kind][1] {
-		reject("N\xe3o \xe9 poss\xedvel usar este item aqui.")
+		reject(cantUseThatHere) // _MSG_UseItem.cpp:2556,2652,2757
 		return
 	}
 	if e.Leader != 0 && e.Leader != -1 {
-		reject("Somente o l\xedder do grupo pode usar este item.")
+		reject(partyLeaderOnly) // _MSG_UseItem.cpp:2563,2659,2764
 		return
 	}
 	if !nightmareClass(kind, e.ClassMaster) {
@@ -150,7 +153,7 @@ func (d *Dispatcher) useNightmareScroll(w *world.World, s *world.Session, e *wor
 		return
 	}
 	if kind == 2 && e.NightmareEntries <= 0 {
-		reject("Saldo de entradas insuficiente; consulte /nt.")
+		reject(nightmareNoEntries) // _MSG_UseItem.cpp:2792
 		return
 	}
 	group := e.Carry[src].Index == int16(3324+kind)
@@ -160,7 +163,7 @@ func (d *Dispatcher) useNightmareScroll(w *world.World, s *world.Session, e *wor
 		limit = 3
 	}
 	if counted && cycle.Admissions >= limit {
-		reject("Limite de entradas do Pesadelo atingido.")
+		reject(nightLimited) // _MSG_UseItem.cpp:2595,2692,2798
 		return
 	}
 	// Refuse unavailable content before charging anyone for an empty event.

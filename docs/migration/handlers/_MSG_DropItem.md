@@ -10,7 +10,9 @@
 2. **Não em trade:** se `Trade.OpponentID` → cancela trade de ambos e aborta (`:32-37`); se
    `TradeMode` (auto-trade) → `_NN_CantWhenAutoTrade` (`:39-43`).
 3. Grid válido: `GridX < MAX_GRIDX && GridY < MAX_GRIDY` (`:45-50`).
-4. Flag global `isDropItem != 0` (drop habilitado) (`:52-53`).
+4. Flag global `isDropItem != 0` (drop habilitado) (`:52-53`). Com 0 (default `Server.cpp:686` e gameconfig de
+   referência `DropItem 0`) a mensagem é ignorada sem resposta e o item fica no inventário. Port:
+   `-drop-item`, default `false` (#487).
 5. Célula livre: `GetEmptyItemGrid` ajusta `(gridx,gridy)` p/ posição vazia; se `titem==0` →
    `_NN_Cant_Drop_Here` (`:58-67`).
 6. Origem: `SourType != ITEM_PLACE_EQUIP` (não dropa equipado direto) (`:69-73`); bounds por tipo:

@@ -54,7 +54,13 @@ type refineFixture struct {
 	w *world.World
 	s *world.Session
 	e *world.Entity
+	// place/slot locate the refine target. The default is an armor slot: a dust
+	// only refines Equip[1..11] (issue #481).
+	place, slot int
 }
+
+// refineTestSlot is Equip[2], the armor slot.
+const refineTestSlot = 2
 
 func newRefineFixture(t *testing.T, tbl refine.RateTable, effects map[int][]content.BaseEffect) *refineFixture {
 	t.Helper()
@@ -69,29 +75,48 @@ func newRefineFixture(t *testing.T, tbl refine.RateTable, effects map[int][]cont
 	})
 	w := world.New(world.Config{GridDim: 16}, slog.New(slog.DiscardHandler), nil, nil)
 	return &refineFixture{
-		d: d,
-		w: w,
-		s: &world.Session{Conn: 1, Mode: world.UserPlay},
-		e: &world.Entity{ID: 1, HP: 100},
+		d:     d,
+		w:     w,
+		s:     &world.Session{Conn: 1, Mode: world.UserPlay},
+		e:     &world.Entity{ID: 1, HP: 100},
+		place: world.ItemPlaceEquip,
+		slot:  refineTestSlot,
 	}
 }
 
-// refine drags the dust in carry slot 0 onto the item in carry slot 1.
+// refine drags the dust in carry slot 0 onto the target slot.
 func (f *refineFixture) refine(dust int16) {
 	f.e.Carry[0] = world.Item{Index: dust}
 	body := protocol.MsgUseItemBody{
 		SourType: world.ItemPlaceCarry, SourPos: 0,
-		DestType: world.ItemPlaceCarry, DestPos: 1,
+		DestType: int32(f.place), DestPos: int32(f.slot),
 	}
 	vol := f.d.itemVolatiles[int(dust)]
 	f.d.refineItem(f.w, f.s, f.e, body, 0, vol)
 }
 
-func (f *refineFixture) target() world.Item { return f.e.Carry[1] }
+// targetPtr is the slot the fixture refines.
+func (f *refineFixture) targetPtr() *world.Item {
+	switch f.place {
+	case world.ItemPlaceCarry:
+		return &f.e.Carry[f.slot]
+	case world.ItemPlaceCargo:
+		if f.w.Cargo(f.s.AccountID) == nil {
+			f.s.AccountID = 7
+			f.w.SetCargo(f.s.AccountID, &world.CargoState{})
+		}
+		return &f.w.Cargo(f.s.AccountID).Items[f.slot]
+	}
+	return &f.e.Equip[f.slot]
+}
+
+func (f *refineFixture) target() world.Item { return *f.targetPtr() }
+
+func (f *refineFixture) put(it world.Item) { *f.targetPtr() = it }
 
 func TestRefineSuccessRaisesLevel(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(100), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 
 	f.refine(itemPoeiraLac)
 
@@ -117,7 +142,7 @@ func TestRefineSuccessRaisesLevel(t *testing.T) {
 // on the sealed/celestial/earring branches, which are out of scope.
 func TestRefineFailKeepsItemAndAccruesPity(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(0), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 	before := f.target().Index
 
 	f.refine(itemPoeiraLac)
@@ -148,7 +173,7 @@ func TestRefineFailKeepsItemAndAccruesPity(t *testing.T) {
 // through (g_pSuccessRate).
 func TestRefinePityAccrues(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(0), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 	for i := 0; i < 6; i++ {
 		f.refine(itemPoeiraLac)
 	}
@@ -227,7 +252,7 @@ func TestRefineGates(t *testing.T) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newRefineFixture(t, alwaysRate(100), tt.effects)
-			f.e.Carry[1] = tt.target
+			f.put(tt.target)
 			before := f.target()
 
 			f.refine(tt.dust)
@@ -251,7 +276,7 @@ func TestRefineGates(t *testing.T) {
 // Ori tops out at +6 even when the roll wins.
 func TestRefineOriCapsAtSix(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(100), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 	for i := 0; i < 10; i++ {
 		f.refine(itemPoeiraOri)
 	}
@@ -263,7 +288,7 @@ func TestRefineOriCapsAtSix(t *testing.T) {
 // Lac tops out at +9.
 func TestRefineLacCapsAtNine(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(100), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 	for i := 0; i < 20; i++ {
 		f.refine(itemPoeiraLac)
 	}
@@ -276,7 +301,7 @@ func TestRefineLacCapsAtNine(t *testing.T) {
 // table — here the table would otherwise always fail.
 func TestRefineLacto100AlwaysSucceeds(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(0), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 
 	f.refine(itemLacto100)
 
@@ -302,7 +327,10 @@ func TestRefineTinturaBecomesFeijaoMagico(t *testing.T) {
 			// alwaysRate(0): every ordinary refine roll would fail — proves the
 			// transform is deterministic and never touches the success-rate roll.
 			f := newRefineFixture(t, alwaysRate(0), nil)
-			f.e.Carry[1] = world.Item{Index: tt.tintura}
+			// Tinturas are used from the inventory: the #481 equip-only lock
+			// must not catch them.
+			f.place, f.slot = world.ItemPlaceCarry, 1
+			f.put(world.Item{Index: tt.tintura})
 
 			f.refine(tt.dust)
 
@@ -331,7 +359,7 @@ func TestRefineTinturaBecomesFeijaoMagico(t *testing.T) {
 func TestRefineRNGGolden(t *testing.T) {
 	// Rate 50: rolls of 41 and 34 win; 67 and 69 lose.
 	f := newRefineFixture(t, alwaysRate(50), nil)
-	f.e.Carry[1] = world.Item{Index: itemArmor}
+	f.put(world.Item{Index: itemArmor})
 
 	steps := []struct {
 		roll      int
@@ -373,7 +401,7 @@ func TestRefineOverTheWire(t *testing.T) {
 	db := newDB()
 	st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
 	st.Carry[0] = world.Item{Index: itemPoeiraLac}
-	st.Carry[1] = world.Item{Index: itemArmor}
+	st.Equip[refineTestSlot] = world.Item{Index: itemArmor}
 	db.loadResult = st
 
 	addr, stop := startRefineServer(t, db)
@@ -382,7 +410,7 @@ func TestRefineOverTheWire(t *testing.T) {
 
 	body := protocol.MsgUseItemBody{
 		SourType: world.ItemPlaceCarry, SourPos: 0,
-		DestType: world.ItemPlaceCarry, DestPos: 1,
+		DestType: world.ItemPlaceEquip, DestPos: refineTestSlot,
 	}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
@@ -401,7 +429,7 @@ func TestRefineOverTheWire(t *testing.T) {
 		place := int(binary.LittleEndian.Uint16(payload[0:]))
 		slot := int(binary.LittleEndian.Uint16(payload[2:]))
 		index := binary.LittleEndian.Uint16(payload[4:])
-		if place != world.ItemPlaceCarry || slot != 1 {
+		if place != world.ItemPlaceEquip || slot != refineTestSlot {
 			continue // not the target slot
 		}
 		if index != itemArmor {
@@ -434,7 +462,7 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 	db := newDB()
 	st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
 	st.Carry[0] = world.Item{Index: itemPoeiraLac}
-	st.Carry[1] = world.Item{Index: itemArmor}
+	st.Equip[refineTestSlot] = world.Item{Index: itemArmor}
 	db.loadResult = st
 
 	addr, stop := startRefineServer(t, db)
@@ -444,7 +472,7 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 
 	body := protocol.MsgUseItemBody{
 		SourType: world.ItemPlaceCarry, SourPos: 0,
-		DestType: world.ItemPlaceCarry, DestPos: 1,
+		DestType: world.ItemPlaceEquip, DestPos: refineTestSlot,
 	}
 	send(t, c, protocol.MsgUseItem, body.Encode())
 
@@ -456,8 +484,8 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 		}
 		switch ty {
 		case protocol.MsgMessagePanel:
-			if got := cstr(payload); got != refineMessageSuccess {
-				t.Fatalf("panel text = %q, want %q", got, refineMessageSuccess)
+			if got := cstr(payload); got != refineSuccess {
+				t.Fatalf("panel text = %q, want %q", got, refineSuccess)
 			}
 			sawPanel = true
 		case protocol.MsgMessageBoxOk:
@@ -476,8 +504,98 @@ func TestRefineFeedbackOverTheWire(t *testing.T) {
 	}
 }
 
+// TestRefineTextsReachClientWithID0 guards issue #480: every refinement text
+// is a SendClientMessage panel (_MSG_UseItem.cpp:173-933, SendFunc.cpp:27-43),
+// so it must arrive with HEADER.ID 0 — the 7662 client drops a panel carrying
+// the player's conn (TMScene.cpp:1371) — and with the Language.txt text.
+func TestRefineTextsReachClientWithID0(t *testing.T) {
+	cases := []struct {
+		name   string
+		rates  rateTable
+		dust   int16
+		target world.Item
+		want   string
+	}{
+		{
+			name:   "success (_NN_Refine_Success)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemArmor},
+			want:   "Obteve sucesso na refina\xe7\xe3o.",
+		},
+		{
+			name:   "failure (_NN_Fail_To_Refine)",
+			rates:  alwaysRate(0),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemArmor},
+			want:   "Refina\xe7\xe3o falhou.",
+		},
+		{
+			name:   "Ori on +6 (_NN_Cant_Refine_More)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraOri,
+			target: world.Item{Index: itemArmor, Effects: [3]world.Effect{{Effect: efSanc, Value: 6}}},
+			want:   "Este item n\xe3o pode ser mais refinado.",
+		},
+		{
+			name:   "dust onto a consumable (_NN_Only_To_Equips)",
+			rates:  alwaysRate(100),
+			dust:   itemPoeiraLac,
+			target: world.Item{Index: itemPoeiraOri},
+			want:   "Poss\xedvel somente com armas e armaduras equipadas.",
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			db := newDB()
+			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
+			st.Carry[0] = world.Item{Index: tt.dust}
+			st.Equip[2] = tt.target // #481: the dust only refines equipped items
+			db.loadResult = st
+
+			addr, stop := startRefineServerRate(t, db, tt.rates)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			body := protocol.MsgUseItemBody{
+				SourType: world.ItemPlaceCarry, SourPos: 0,
+				DestType: world.ItemPlaceEquip, DestPos: 2,
+			}
+			send(t, c, protocol.MsgUseItem, body.Encode())
+
+			for i := 0; ; i++ {
+				if i > 12 {
+					t.Fatal("no MessagePanel after the refine")
+				}
+				h, payload, ok := readMaybeHeader(t, c)
+				if !ok {
+					t.Fatal("connection closed before the refine text arrived")
+				}
+				if h.Type != protocol.MsgMessagePanel {
+					continue
+				}
+				if h.ID != 0 {
+					t.Fatalf("panel HEADER.ID = %d, want 0 (SendClientMessage)", h.ID)
+				}
+				if got := cstr(payload); got != tt.want {
+					t.Fatalf("panel = %q, want %q", got, tt.want)
+				}
+				return
+			}
+		})
+	}
+}
+
 // startRefineServer is startServerClock with a catalog that classifies the dusts.
 func startRefineServer(t *testing.T, persist world.Persistence) (string, func()) {
+	t.Helper()
+	return startRefineServerRate(t, persist, alwaysRate(100))
+}
+
+// startRefineServerRate is startRefineServer with an injectable SancRate, so a
+// wire test can force the roll to fail.
+func startRefineServerRate(t *testing.T, persist world.Persistence, rates refine.RateTable) (string, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -486,7 +604,7 @@ func startRefineServer(t *testing.T, persist world.Persistence) (string, func())
 	log := slog.New(slog.DiscardHandler)
 	d := New(Config{
 		Log:           log,
-		SancRate:      alwaysRate(100),
+		SancRate:      rates,
 		ItemVolatiles: map[int]int{itemPoeiraOri: volDustOri, itemPoeiraLac: volDustLac},
 	})
 	w := world.New(world.Config{GridDim: 16}, log, persist, d.Handle)
@@ -510,7 +628,8 @@ func TestRefineEggHatches(t *testing.T) {
 	f := newRefineFixture(t, alwaysRate(100), map[int][]content.BaseEffect{
 		egg: {{Eff: efIncubate, Val: 2}}, // the catalog threshold is deliberately not read
 	})
-	f.e.Carry[1] = world.Item{Index: egg}
+	f.slot = mountEquipSlot // eggs are refined in the mount slot
+	f.put(world.Item{Index: egg})
 
 	f.refine(itemPoeiraLac)
 
@@ -534,7 +653,8 @@ func TestRefineEggHatches(t *testing.T) {
 func TestEggIncubationCooldown(t *testing.T) {
 	const egg = 2304
 	f := newRefineFixture(t, alwaysRate(0), nil)
-	f.e.Carry[1] = world.Item{Index: egg}
+	f.slot = mountEquipSlot // eggs are refined in the mount slot
+	f.put(world.Item{Index: egg})
 
 	f.refine(itemPoeiraLac)
 
@@ -554,13 +674,85 @@ func TestEggIncubationCooldown(t *testing.T) {
 	}
 
 	// The tick only counts an EQUIPPED egg down.
+	f.e.Carry[1], f.e.Equip[mountEquipSlot] = f.target(), world.Item{}
 	f.d.tickIncubation(f.w, f.s, f.e)
-	if got := itemInstanceAbility(f.target(), efIncuDelay); got != delay {
+	if got := itemInstanceAbility(f.e.Carry[1], efIncuDelay); got != delay {
 		t.Errorf("the cooldown ticked while the egg was in the inventory: %d", got)
 	}
-	f.e.Equip[mountEquipSlot] = f.target()
+	f.e.Equip[mountEquipSlot] = f.e.Carry[1]
 	f.d.tickIncubation(f.w, f.s, f.e)
 	if got := itemInstanceAbility(f.e.Equip[mountEquipSlot], efIncuDelay); got != delay-1 {
 		t.Errorf("equipped cooldown = %d, want %d", got, delay-1)
+	}
+}
+
+// TestRefineDestinationLocks covers issue #481: a dust only refines
+// Equip[1..11] (plus 753/769/1726 and eggs in 12..14, and the sealed items in
+// the inventory). Anywhere else the legacy answers _NN_Only_To_Equips, gives the
+// dust back and leaves the item alone (_MSG_UseItem.cpp:169-345).
+func TestRefineDestinationLocks(t *testing.T) {
+	const sealed = 1234
+	cases := []struct {
+		name        string
+		place, slot int
+		target      world.Item
+		wantMsg     string // "" = the refine goes through
+	}{
+		{"inventory, plain armor", world.ItemPlaceCarry, 1, world.Item{Index: itemArmor}, onlyToEquips},
+		{"cargo", world.ItemPlaceCargo, 0, world.Item{Index: itemArmor}, onlyToEquips},
+		{"face, Equip[0]", world.ItemPlaceEquip, 0, world.Item{Index: 1}, onlyToEquips},
+		{"Equip[12]", world.ItemPlaceEquip, 12, world.Item{Index: itemArmor}, onlyToEquips},
+		{"Equip[13]", world.ItemPlaceEquip, 13, world.Item{Index: itemArmor}, onlyToEquips},
+		{"Equip[14]", world.ItemPlaceEquip, 14, world.Item{Index: itemArmor}, onlyToEquips},
+		{"Equip[1]", world.ItemPlaceEquip, 1, world.Item{Index: itemArmor}, ""},
+		{"Equip[11]", world.ItemPlaceEquip, 11, world.Item{Index: itemArmor}, ""},
+		{"753 in Equip[12]", world.ItemPlaceEquip, 12, world.Item{Index: item753}, ""},
+		{"769 in Equip[13]", world.ItemPlaceEquip, 13, world.Item{Index: item769}, ""},
+		{"1726 in Equip[14]", world.ItemPlaceEquip, 14, world.Item{Index: item1726}, ""},
+		{"egg in Equip[14]", world.ItemPlaceEquip, 14, world.Item{Index: eggLo}, ""},
+		// Sealed items pass the lock; their own branch is issue #483.
+		{"sealed item in the inventory", world.ItemPlaceCarry, 1, world.Item{Index: sealed}, ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRefineFixture(t, alwaysRate(100), nil)
+			f.place, f.slot = tt.place, tt.slot
+			f.put(tt.target)
+			before := f.target()
+
+			if got := f.d.refineDestRefusal(before, tt.place, tt.slot, volDustLac); got != tt.wantMsg {
+				t.Fatalf("refusal = %q, want %q", got, tt.wantMsg)
+			}
+
+			f.refine(itemPoeiraLac)
+
+			if tt.wantMsg == "" {
+				// Compared whole: an egg hatches instead of gaining a level.
+				if f.target() == before {
+					t.Errorf("the refine left the item untouched: %+v", before)
+				}
+				if !f.e.Carry[0].Empty() {
+					t.Error("the dust was not consumed")
+				}
+				return
+			}
+			if f.target() != before {
+				t.Errorf("a refused refine mutated the item: %+v → %+v", before, f.target())
+			}
+			if f.e.Carry[0].Index != itemPoeiraLac {
+				t.Errorf("the dust was not given back: %+v", f.e.Carry[0])
+			}
+			if got := f.w.SentOfType(f.s, protocol.MsgSendItem); got != 1 {
+				t.Errorf("SendItem frames = %d, want 1 (the dust slot)", got)
+			}
+			if got := f.w.SentOfType(f.s, protocol.MsgMotion); got != 0 {
+				t.Errorf("motions = %d, want 0 on rejection", got)
+			}
+			// The lock runs before any rand(): the stream still starts at the
+			// seed-1 value 41.
+			if got := f.w.Rand().Intn(refineRollModulo); got != 41 {
+				t.Errorf("next rand()%%100 = %d, want 41 (a refusal must not draw)", got)
+			}
+		})
 	}
 }

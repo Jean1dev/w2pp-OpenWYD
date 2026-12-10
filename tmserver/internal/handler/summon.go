@@ -201,6 +201,7 @@ func (d *Dispatcher) generateSummon(w *world.World, s *world.Session, e *world.E
 		mob.Clan = summonClan
 		mob.Leader = leaderID
 		mob.Summoner = s.Conn
+		armSummon(mob)
 		mob.Affect[0] = world.Affect{Type: affectSummonLife, Time: summonLifeTicks}
 		le.PartyList[slot] = id
 		if spawned == 0 {
@@ -335,6 +336,7 @@ func (d *Dispatcher) generateBabyMountSummon(w *world.World, s *world.Session, e
 	mob.Clan = summonClan
 	mob.Leader = leaderID
 	mob.Summoner = s.Conn
+	armSummon(mob)
 	mountSanc := int32(mount.Effects[1].Effect)
 	if mountSanc > 100 {
 		mountSanc = 100
@@ -356,6 +358,20 @@ func (d *Dispatcher) generateBabyMountSummon(w *world.World, s *world.Session, e
 		}
 	})
 	return true
+}
+
+// armSummon lets a freshly spawned pet fight. SpawnMobAt flags an entity as
+// a non-combat NPC from Entity.Merchant — which ParseMobBasics reads from
+// CurrentScore.Merchant, not STRUCT_MOB.Merchant (Basedef.h:530 vs :560) — and
+// from a neutral clan standing in town. Every shipped BaseSummon template
+// carries Score.Merchant 16 or 64 (Release/TMsrv/run/BaseSummon/*) while its
+// real MOB.Merchant is 0, so each pet came out NonCombatNPC: runsMobAI skipped
+// it, summonTick never ran and the pet never struck (issue #498). The legacy
+// has no such gate — the RouteType-5 branch of StandingByProcessor drives every
+// summon wherever it stands (CMob.cpp:84-152) — so the flag is cleared here,
+// after Clan is already the pet clan.
+func armSummon(mob *world.Entity) {
+	mob.NonCombatNPC = false
 }
 
 func summonTemplateFace(template []byte) uint16 {
