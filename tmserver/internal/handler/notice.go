@@ -124,6 +124,13 @@ const (
 	cantWhenAutoTrade = "N\xe3o \xe9 possi\xedvel durante a auto venda." // _NN_CantWhenAutoTrade (170), typo as in the table
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
+
+	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
+	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
+	nightLimited    = "H\xe1 muitos jogadores."                     // _NN_Night_Limited (349)
+
+	// nightmareNoEntries is a literal in _MSG_UseItem.cpp:2792, not a table entry.
+	nightmareNoEntries = "Entrada n\xe3o permitida. Cheque sua quantidade de entradas com o comando /nt" //nolint:misspell // Portuguese legacy text
 )
 
 // PvP and duel texts (Language.txt, Windows-1252), sent through
