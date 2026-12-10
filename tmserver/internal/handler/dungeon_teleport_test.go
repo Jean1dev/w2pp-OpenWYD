@@ -119,44 +119,61 @@ func TestReqTeleportDungeon(t *testing.T) {
 			}
 		}
 	}
-	// Armia -> Noatum costs 700: short of gold, the legacy answers
-	// _NN_Not_Enough_Money (_MSG_ReqTeleport.cpp:39-64) and nothing moves.
-	t.Run("paid-without-gold", func(t *testing.T) {
-		panels(t)
-		var changed bool
-		runInLoop(t, w, func() {
-			w.SetEntityPos(s.Conn, 2116, 2100)
-			e := w.Entity(s.Conn)
-			e.Coin = 699
-			jumps := w.SentOfType(s, protocol.MsgAction)
-			d.Handle(w, s, protocol.Header{Type: protocol.MsgReqTeleport}, nil)
-			changed = e.X != 2116 || e.Y != 2100 || e.Coin != 699 || w.SentOfType(s, protocol.MsgAction) != jumps
+	// Armia -> Noatum costs 700. Short of gold, the legacy answers
+	// _NN_Not_Enough_Money (_MSG_ReqTeleport.cpp:39-64) and nothing moves,
+	// unless the character's clan equals g_pGuildZone[4].Clan
+	// (_MSG_ReqTeleport.cpp:34-37), which teleports for free.
+	for _, tc := range []struct {
+		name              string
+		zoneClan, clan    uint8
+		coin, wantCoin    int32
+		wantJump, wantMsg bool
+	}{
+		{name: "TP-01/paid", zoneClan: 0, clan: 7, coin: 1000, wantCoin: 300, wantJump: true},
+		{name: "TP-02/without-gold", zoneClan: 0, clan: 7, coin: 699, wantCoin: 699, wantMsg: true},
+		// Parity quirk: an unowned zone 4 (Clan 0) lets every clan-0 character in free.
+		{name: "TP-03/clan0-unowned-zone-free", zoneClan: 0, clan: 0, coin: 0, wantCoin: 0, wantJump: true},
+		{name: "owner-clan-free", zoneClan: 7, clan: 7, coin: 1000, wantCoin: 1000, wantJump: true},
+		{name: "other-clan-pays", zoneClan: 8, clan: 7, coin: 700, wantCoin: 0, wantJump: true},
+		{name: "other-clan-without-gold", zoneClan: 8, clan: 0, coin: 699, wantCoin: 699, wantMsg: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			panels(t)
+			var coin int32
+			var x, y int16
+			var jumped bool
+			runInLoop(t, w, func() {
+				d.guildZones[4].Clan = tc.zoneClan
+				w.SetEntityPos(s.Conn, 2116, 2100)
+				e := w.Entity(s.Conn)
+				clan := e.Clan
+				e.Clan, e.Coin = tc.clan, tc.coin
+				jumps := w.SentOfType(s, protocol.MsgAction)
+				d.Handle(w, s, protocol.Header{Type: protocol.MsgReqTeleport}, nil)
+				coin, x, y = e.Coin, e.X, e.Y
+				jumped = w.SentOfType(s, protocol.MsgAction) != jumps
+				e.Clan, d.guildZones[4].Clan = clan, 0
+			})
+			if coin != tc.wantCoin {
+				t.Errorf("gold = %d, want %d", coin, tc.wantCoin)
+			}
+			if tc.wantJump {
+				// GetFunc Armia -> Noatum lands in (1044..1046, 1724..1726).
+				if !jumped || x < 1044 || x > 1046 || y < 1724 || y > 1726 {
+					t.Errorf("landed (%d,%d) jumped=%v; want a jump into Noatum", x, y, jumped)
+				}
+			} else if jumped || x != 2116 || y != 2100 {
+				t.Errorf("refused teleport moved to (%d,%d) jumped=%v", x, y, jumped)
+			}
+			got := panels(t)
+			if tc.wantMsg && (len(got) != 1 || got[0] != notEnoughMoney) {
+				t.Errorf("panels = %q, want [%q]", got, notEnoughMoney)
+			}
+			if !tc.wantMsg && len(got) != 0 {
+				t.Errorf("successful teleport sent panels %q", got)
+			}
 		})
-		if changed {
-			t.Fatal("refused paid teleport changed position/gold or sent a jump")
-		}
-		if got := panels(t); len(got) != 1 || got[0] != notEnoughMoney {
-			t.Fatalf("panels = %q, want [%q]", got, notEnoughMoney)
-		}
-	})
-	t.Run("paid-with-gold", func(t *testing.T) {
-		panels(t)
-		var coin int32
-		var x int16
-		runInLoop(t, w, func() {
-			w.SetEntityPos(s.Conn, 2116, 2100)
-			e := w.Entity(s.Conn)
-			e.Coin = 700
-			d.Handle(w, s, protocol.Header{Type: protocol.MsgReqTeleport}, nil)
-			coin, x = e.Coin, e.X
-		})
-		if coin != 0 || x == 2116 {
-			t.Fatalf("paid teleport left gold %d at x %d; want 0 gold and a jump", coin, x)
-		}
-		if got := panels(t); len(got) != 0 {
-			t.Fatalf("paid teleport with enough gold sent panels %q", got)
-		}
-	})
+	}
 	for _, name := range []string{"dead", "not-playing", "outside-portal"} {
 		t.Run(name, func(t *testing.T) {
 			var changed bool

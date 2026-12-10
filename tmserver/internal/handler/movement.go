@@ -232,6 +232,13 @@ func (d *Dispatcher) reqTeleport(w *world.World, s *world.Session, _ protocol.He
 	if e == nil || e.HP <= 0 {
 		return
 	}
+	// _MSG_ReqTeleport.cpp:25-29: the Elemental Zone entrance square opens only
+	// to the Water Scroll, so the legacy refuses it before resolving any
+	// destination (no RNG draw, no gold check).
+	if e.X/4 == 491 && e.Y/4 == 443 {
+		d.sendClientMessage(w, s, onlyByWaterScroll)
+		return
+	}
 	// GetFunc.cpp:1007: the city opens only after the boss is defeated.
 	if e.X&^3 == 2364 && e.Y&^3 == 3924 {
 		st, loaded := w.KefraState()
@@ -277,6 +284,15 @@ func (d *Dispatcher) reqTeleport(w *world.World, s *world.Session, _ protocol.He
 	destX, destY, cost, ok := world.TeleportDestWithAccess(e.X, e.Y, access, w.Rand())
 	if !ok {
 		return // no teleport tile here
+	}
+	// noatumZone is the g_pGuildZone index of Noatum (the castle zone).
+	const noatumZone = 4
+	// _MSG_ReqTeleport.cpp:34-37: the clan that owns zone 4 (Noatum) jumps to
+	// label_tel, skipping both the gold check and the charge. Parity quirk: the
+	// comparison is a plain equality, so while zone 4 has Clan 0 (no owner)
+	// every clan-0 character also teleports for free.
+	if e.Clan == d.guildZones[noatumZone].Clan {
+		cost = 0
 	}
 	if cost > 0 && cost > e.Coin {
 		d.sendClientMessage(w, s, notEnoughMoney) // _MSG_ReqTeleport.cpp:39-64

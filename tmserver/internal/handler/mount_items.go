@@ -323,7 +323,7 @@ func (d *Dispatcher) useMountCore(w *world.World, s *world.Session, e *world.Ent
 		return
 	case mountUseFailed:
 		d.sendRefineFailureMotion(w, s, e)
-		d.sendClientMessage(w, s, refineMessageFailure) // _NN_Fail_To_Refine
+		d.sendClientMessage(w, s, failToRefine) // _NN_Fail_To_Refine
 		consumeOneItem(&e.Carry[src])
 		d.processAdultMount(w, s, e, 0)
 		d.sendSlot(w, s, world.ItemPlaceEquip, mountEquipSlot, *m)
