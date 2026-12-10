@@ -130,6 +130,8 @@ const (
 
 	newbieZone = "Somente n\xedvel 35 ou inferior pode entrar no campo de treinamento." // _NN_Newbie_zone (46)
 
+	onlyByWaterScroll = "Requer o uso do Pergaminho da \xc1gua para entrar na Zona Elemental." // _NN_Only_By_Water_Scroll (228)
+
 	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
 
 	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
