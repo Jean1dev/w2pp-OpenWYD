@@ -28,7 +28,7 @@ const (
 	NoticeNotConnected                      // whisper target offline
 	NoticeDenyWhisper                       // whisper target blocked whispers
 	NoticeBillingDenied                     // binServer denied entry (expired/blocked)
-	NoticeCargoFull                         // deposit/withdraw would exceed the 2G ceiling
+	NoticeCargoFull                         // a silver bar would exceed the 2G ceiling (cargo deposit/withdraw send cantGetMoreThan2G since issue #485)
 	NoticeReqNotMet                         // equip requirement (level/attributes) not met
 	NoticeCantEatMore                       // _NN_CantEatMore (a buff of this kind is already active)
 	NoticeOtherClassSkill                   // _NN_Cant_Learn_Other_Class_Skill

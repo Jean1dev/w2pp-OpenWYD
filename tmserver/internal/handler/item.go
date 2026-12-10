@@ -2611,8 +2611,13 @@ func (d *Dispatcher) tradingItem(w *world.World, s *world.Session, _ protocol.He
 	dstPlace, dstSlot := int(body.DestPlace), int(body.DestSlot)
 
 	// Cargo is account-shared and only reachable next to the cargo-guard NPC
-	// (WarpID identifies it). Inventory/equip-only moves skip this gate.
-	if (srcPlace == world.ItemPlaceCargo || dstPlace == world.ItemPlaceCargo) && !d.nearCargoGuard(w, e, int(body.WarpID)) {
+	// (WarpID identifies it). Inventory/equip-only moves skip this gate, and so
+	// does an HT with skill bit 0x2000, who reaches the vault from anywhere
+	// (_MSG_TradingItem.cpp:45). A refusal answers the bare signal 412 with
+	// ID=ESCENE_FIELD (_MSG_TradingItem.cpp:51,57,68), which closes the client's
+	// vault window; staying silent left it open over a vault that no longer moves.
+	if (srcPlace == world.ItemPlaceCargo || dstPlace == world.ItemPlaceCargo) && !remoteCargoAccess(e) && !d.nearCargoGuard(w, e, int(body.WarpID)) {
+		w.SendTo(s, protocol.Header{Type: protocol.MsgCloseCargo, ID: protocol.IDScene}, nil)
 		return
 	}
 
@@ -2722,6 +2727,17 @@ func (d *Dispatcher) nearCargoGuard(w *world.World, e *world.Entity, warpID int)
 		return false
 	}
 	return abs(int(e.X)-int(npc.X)) <= world.ViewRange && abs(int(e.Y)-int(npc.Y)) <= world.ViewRange
+}
+
+// remoteCargoSkill is the LearnedSkill bit that lets an HT open the vault away
+// from the cargo guard (_MSG_TradingItem.cpp:45).
+const remoteCargoSkill = 0x2000
+
+// remoteCargoAccess reports whether e skips the cargo-guard proximity gate: the
+// legacy only gates when Class != 3 || !(LearnedSkill & 0x2000)
+// (_MSG_TradingItem.cpp:45).
+func remoteCargoAccess(e *world.Entity) bool {
+	return e.Class == 3 && e.LearnedSkill&remoteCargoSkill != 0
 }
 
 func abs(v int) int {
