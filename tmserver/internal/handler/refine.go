@@ -245,10 +245,10 @@ func (d *Dispatcher) refineDestRefusal(dst world.Item, place, slot, vol int) str
 	switch place {
 	case world.ItemPlaceCarry:
 		if d.itemVolatiles[int(dst.Index)] != 0 {
-			return refineMessageOnlyEquipment
+			return onlyToEquips
 		}
 		if d.itemAbility(dst, efNoSanc) != 0 || (vol == volDustOri && refine.Level(dst) >= oriMaxSanc) {
-			return refineMessageCantMore
+			return cantRefineMore
 		}
 		if isSealedRefinable(dst) {
 			// UNVERIFIED parity: the sealed items have their own branch
@@ -258,19 +258,19 @@ func (d *Dispatcher) refineDestRefusal(dst world.Item, place, slot, vol int) str
 			// never destroys them.
 			return ""
 		}
-		return refineMessageOnlyEquipment // :332
+		return onlyToEquips // :332
 	case world.ItemPlaceEquip:
 		if slot == 0 {
-			return refineMessageOnlyEquipment // the face (:336)
+			return onlyToEquips // the face (:336)
 		}
 		if slot >= refineEquipFirstLocked && slot <= refineEquipLastLocked &&
 			dst.Index != item753 && dst.Index != item769 && dst.Index != item1726 && !isEgg(dst) {
-			return refineMessageOnlyEquipment
+			return onlyToEquips
 		}
 		return ""
 	default:
 		// Cargo, or any other place: the legacy's `|| m->DestType` (:336).
-		return refineMessageOnlyEquipment
+		return onlyToEquips
 	}
 }
 

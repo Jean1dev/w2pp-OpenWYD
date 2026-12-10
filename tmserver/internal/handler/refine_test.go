@@ -550,7 +550,7 @@ func TestRefineTextsReachClientWithID0(t *testing.T) {
 			db := newDB()
 			st := world.CharacterState{Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000}
 			st.Carry[0] = world.Item{Index: tt.dust}
-			st.Carry[1] = tt.target
+			st.Equip[2] = tt.target // #481: the dust only refines equipped items
 			db.loadResult = st
 
 			addr, stop := startRefineServerRate(t, db, tt.rates)
@@ -560,7 +560,7 @@ func TestRefineTextsReachClientWithID0(t *testing.T) {
 
 			body := protocol.MsgUseItemBody{
 				SourType: world.ItemPlaceCarry, SourPos: 0,
-				DestType: world.ItemPlaceCarry, DestPos: 1,
+				DestType: world.ItemPlaceEquip, DestPos: 2,
 			}
 			send(t, c, protocol.MsgUseItem, body.Encode())
 
@@ -698,12 +698,12 @@ func TestRefineDestinationLocks(t *testing.T) {
 		target      world.Item
 		wantMsg     string // "" = the refine goes through
 	}{
-		{"inventory, plain armor", world.ItemPlaceCarry, 1, world.Item{Index: itemArmor}, refineMessageOnlyEquipment},
-		{"cargo", world.ItemPlaceCargo, 0, world.Item{Index: itemArmor}, refineMessageOnlyEquipment},
-		{"face, Equip[0]", world.ItemPlaceEquip, 0, world.Item{Index: 1}, refineMessageOnlyEquipment},
-		{"Equip[12]", world.ItemPlaceEquip, 12, world.Item{Index: itemArmor}, refineMessageOnlyEquipment},
-		{"Equip[13]", world.ItemPlaceEquip, 13, world.Item{Index: itemArmor}, refineMessageOnlyEquipment},
-		{"Equip[14]", world.ItemPlaceEquip, 14, world.Item{Index: itemArmor}, refineMessageOnlyEquipment},
+		{"inventory, plain armor", world.ItemPlaceCarry, 1, world.Item{Index: itemArmor}, onlyToEquips},
+		{"cargo", world.ItemPlaceCargo, 0, world.Item{Index: itemArmor}, onlyToEquips},
+		{"face, Equip[0]", world.ItemPlaceEquip, 0, world.Item{Index: 1}, onlyToEquips},
+		{"Equip[12]", world.ItemPlaceEquip, 12, world.Item{Index: itemArmor}, onlyToEquips},
+		{"Equip[13]", world.ItemPlaceEquip, 13, world.Item{Index: itemArmor}, onlyToEquips},
+		{"Equip[14]", world.ItemPlaceEquip, 14, world.Item{Index: itemArmor}, onlyToEquips},
 		{"Equip[1]", world.ItemPlaceEquip, 1, world.Item{Index: itemArmor}, ""},
 		{"Equip[11]", world.ItemPlaceEquip, 11, world.Item{Index: itemArmor}, ""},
 		{"753 in Equip[12]", world.ItemPlaceEquip, 12, world.Item{Index: item753}, ""},
