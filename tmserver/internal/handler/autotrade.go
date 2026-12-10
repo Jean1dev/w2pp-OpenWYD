@@ -110,12 +110,21 @@ func (d *Dispatcher) sendAutoTrade(w *world.World, s *world.Session, _ protocol.
 		if pos < 0 || pos >= world.MaxCargo {
 			return
 		}
+		// EF_NOTRADE (instance + ItemList, BASE_GetItemAbility) refuses with
+		// _NN_Cant_MoveItem and leaves any trade state alone. The legacy tests the
+		// offered copy, before the memcmp below (_MSG_SendAutoTrade.cpp:85-89).
+		offer := world.Item{Index: ws.Item.Index}
+		for k, ef := range ws.Item.Effects {
+			offer.Effects[k] = world.Effect(ef)
+		}
+		if d.itemAbility(offer, efNoTrade) != 0 {
+			d.sendClientMessage(w, s, cantMoveItem)
+			return
+		}
 		// memcmp the offer against the real Cargo item (anti item-swap). Also blocks
 		// double-listing the same Cargo slot: a later slot that reuses pos would still
 		// match the (unchanged) Cargo item, but the buy path clears both on sale, so a
 		// duplicate reference just goes empty on the first purchase.
-		// TODO(#115): also reject EF_NOTRADE items — the effect id is not in our
-		// partial ItemEffect.h/catalog yet, so the blacklist is the only gate for now.
 		if !sameItem(ws.Item, cargo.Items[pos]) {
 			d.removeTrade(w, s)
 			return
