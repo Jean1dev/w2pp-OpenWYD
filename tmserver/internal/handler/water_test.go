@@ -506,3 +506,62 @@ func TestWaterReleaseContent(t *testing.T) {
 		t.Fatal("water tier mapping")
 	}
 }
+
+// TestWaterRoomTimerMatchesStartTime pins the room countdown to the
+// _MSG_StartTime the client shows (WaterClear1*2 s, _MSG_UseItem.cpp:1779):
+// one 1 s world tick at a time, the party must still be inside one tick
+// before the deadline and be returned exactly on it (issue #473).
+func TestWaterRoomTimerMatchesStartTime(t *testing.T) {
+	cases := []struct {
+		name        string
+		room        int
+		left        int // WaterClear1 as useWaterScroll sets it
+		wantSeconds int
+	}{
+		{"room 0", 0, 30, 60},
+		{"room 1", 1, 30, 60},
+		{"room 2", 2, 30, 60},
+		{"room 3", 3, 30, 60},
+		{"room 4", 4, 30, 60},
+		{"room 5", 5, 30, 60},
+		{"room 6", 6, 30, 60},
+		{"room 7", 7, 30, 60},
+		{"central", 8, 15, 30},
+	}
+	addr, d, w := startWaterServer(t)
+	c := enterWorldAs(t, addr, "tester")
+	defer c.Close()
+	drainWaterClient(c)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Errorf+return: Fatal would Goexit the world loop goroutine.
+			runInLoop(t, w, func() {
+				if got := tc.left * 2; got != tc.wantSeconds {
+					t.Errorf("StartTime=%d s, want %d", got, tc.wantSeconds)
+					return
+				}
+				e := w.Entity(1)
+				p := waterPositions[1][tc.room]
+				w.SetEntityPos(1, p[0], p[1])
+				d.waterRooms[1][tc.room] = waterRoom{left: tc.left}
+				d.tickCount = 0 // the use lands right after a countdown tick
+				for sec := 1; sec <= tc.wantSeconds; sec++ {
+					d.tickCount++ // as Tick does before tickWater (mobai.go)
+					d.tickWater(w)
+					returned := e.X == 1965 && e.Y == 1769
+					if sec < tc.wantSeconds && returned {
+						t.Errorf("returned after %d s, want %d s", sec, tc.wantSeconds)
+						return
+					}
+					if sec == tc.wantSeconds && !returned {
+						t.Errorf("still in room after %d s (left=%d)", sec, d.waterRooms[1][tc.room].left)
+						return
+					}
+				}
+				if d.waterRooms[1][tc.room].left != 0 {
+					t.Errorf("room state not cleared: left=%d", d.waterRooms[1][tc.room].left)
+				}
+			})
+		})
+	}
+}
