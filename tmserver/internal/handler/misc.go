@@ -320,6 +320,12 @@ func (d *Dispatcher) quest(w *world.World, s *world.Session, _ protocol.Header, 
 		d.godGovernment(w, s, e, npc)
 		return
 	}
+	// ARZAN_DRAGON (MOB.Merchant 62): Griupan por gold e materiais (issue #458,
+	// _MSG_Quest.cpp:1398).
+	if isArzanDragonNPC(npc) {
+		d.arzanDragon(w, s, e, npc)
+		return
+	}
 	d.log.Debug("quest NPC not implemented", "conn", s.Conn, "npc", npcIndex, "merchant", npc.Merchant, "grade", npc.Grade)
 }
 
