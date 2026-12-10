@@ -17,8 +17,8 @@ const (
 	celestialSlot    = 6
 )
 
-// sancItem is an item whose refine level sits in an EF_SANC pair in slot 0.
-func sancItem(index int16, level int) world.Item {
+// refinedItem is an item whose refine level sits in an EF_SANC pair in slot 0.
+func refinedItem(index int16, level int) world.Item {
 	it := world.Item{Index: index, Effects: [3]world.Effect{{Effect: efSanc}}}
 	refine.Set(&it, level, 0)
 	return it
@@ -64,75 +64,75 @@ func TestRefineRiskBranches(t *testing.T) {
 	}{
 		{
 			name: "celestial +8 succeeds to +9", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: celestialSlot, item: sancItem(itemCelestialAxe, 8),
-			roll: foldedPass(70), wantItem: sancItem(itemCelestialAxe, 9), wantRands: 1, wantDust: true,
+			place: world.ItemPlaceEquip, slot: celestialSlot, item: refinedItem(itemCelestialAxe, 8),
+			roll: foldedPass(70), wantItem: refinedItem(itemCelestialAxe, 9), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "celestial +8 fails back to +0", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: celestialSlot, item: sancItem(itemCelestialAxe, 8),
-			roll: not(foldedPass(70)), wantItem: sancItem(itemCelestialAxe, 0), wantRands: 1, wantDust: true,
+			place: world.ItemPlaceEquip, slot: celestialSlot, item: refinedItem(itemCelestialAxe, 8),
+			roll: not(foldedPass(70)), wantItem: refinedItem(itemCelestialAxe, 0), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "celestial +14 succeeds to +15 and drops the gem", dust: itemPoeiraLac,
 			place: world.ItemPlaceEquip, slot: celestialSlot,
-			item: func() world.Item { it := sancItem(itemCelestialAxe, 14); refine.Set(&it, 14, 2); return it }(),
-			roll: foldedPass(5), wantItem: sancItem(itemCelestialAxe, 15), wantRands: 1, wantDust: true,
+			item: func() world.Item { it := refinedItem(itemCelestialAxe, 14); refine.Set(&it, 14, 2); return it }(),
+			roll: foldedPass(5), wantItem: refinedItem(itemCelestialAxe, 15), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "celestial +15 is refused without a roll", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: celestialSlot, item: sancItem(itemCelestialAxe, 15),
-			wantItem: sancItem(itemCelestialAxe, 15),
+			place: world.ItemPlaceEquip, slot: celestialSlot, item: refinedItem(itemCelestialAxe, 15),
+			wantItem: refinedItem(itemCelestialAxe, 15),
 		},
 		{
 			name: "celestial +0 bootstraps and rolls the celestial table", dust: itemPoeiraOri,
 			place: world.ItemPlaceEquip, slot: celestialSlot, item: world.Item{Index: itemCelestialAxe},
-			roll: foldedPass(100), wantItem: sancItem(itemCelestialAxe, 1), wantRands: 1, wantDust: true,
+			roll: foldedPass(100), wantItem: refinedItem(itemCelestialAxe, 1), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "sealed +8 succeeds to +9", dust: itemPoeiraLac,
-			place: world.ItemPlaceCarry, slot: 1, item: sancItem(itemSealed, 8),
-			roll: foldedPass(70), wantItem: sancItem(itemSealed, 9), wantRands: 1, wantDust: true,
+			place: world.ItemPlaceCarry, slot: 1, item: refinedItem(itemSealed, 8),
+			roll: foldedPass(70), wantItem: refinedItem(itemSealed, 9), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "sealed +8 fails and is destroyed", dust: itemPoeiraLac,
-			place: world.ItemPlaceCarry, slot: 1, item: sancItem(itemSealed, 8),
+			place: world.ItemPlaceCarry, slot: 1, item: refinedItem(itemSealed, 8),
 			roll: not(foldedPass(70)), wantItem: world.Item{}, wantRands: 1, wantDust: true,
 		},
 		{
 			name: "sealed +9 is refused without a roll", dust: itemPoeiraLac,
-			place: world.ItemPlaceCarry, slot: 1, item: sancItem(itemSealed, 9),
-			wantItem: sancItem(itemSealed, 9),
+			place: world.ItemPlaceCarry, slot: 1, item: refinedItem(itemSealed, 9),
+			wantItem: refinedItem(itemSealed, 9),
 		},
 		{
 			name: "earring +9 succeeds to +10", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: earringSlot, item: sancItem(itemEarring, 9),
-			roll: earringPass, wantItem: sancItem(itemEarring, 10), wantRands: 1, wantDust: true,
+			place: world.ItemPlaceEquip, slot: earringSlot, item: refinedItem(itemEarring, 9),
+			roll: earringPass, wantItem: refinedItem(itemEarring, 10), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "earring +9 fails and is destroyed", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: earringSlot, item: sancItem(itemEarring, 9),
+			place: world.ItemPlaceEquip, slot: earringSlot, item: refinedItem(itemEarring, 9),
 			roll: not(earringPass), wantItem: world.Item{}, wantRands: 1, wantDust: true,
 		},
 		{
 			name: "earring +14 succeeds to +15", dust: itemLacto100,
-			place: world.ItemPlaceEquip, slot: earringSlot, item: sancItem(itemEarring, 14),
-			roll: earringPass, wantItem: sancItem(itemEarring, 15), wantRands: 1, wantDust: true,
+			place: world.ItemPlaceEquip, slot: earringSlot, item: refinedItem(itemEarring, 14),
+			roll: earringPass, wantItem: refinedItem(itemEarring, 15), wantRands: 1, wantDust: true,
 		},
 		{
 			name: "earring +14 fails and is destroyed", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: earringSlot, item: sancItem(itemEarring, 14),
+			place: world.ItemPlaceEquip, slot: earringSlot, item: refinedItem(itemEarring, 14),
 			roll: not(earringPass), wantItem: world.Item{}, wantRands: 1, wantDust: true,
 		},
 		{
 			// The earring branch needs Equip[8]: anywhere else the +9 wall refuses.
 			name: "earring +9 outside Equip[8] hits the +9 wall", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: earringSlot + 1, item: sancItem(itemEarring, 9),
-			wantItem: sancItem(itemEarring, 9),
+			place: world.ItemPlaceEquip, slot: earringSlot + 1, item: refinedItem(itemEarring, 9),
+			wantItem: refinedItem(itemEarring, 9),
 		},
 		{
 			name: "earring +15 hits the standard wall", dust: itemPoeiraLac,
-			place: world.ItemPlaceEquip, slot: earringSlot, item: sancItem(itemEarring, 15),
-			wantItem: sancItem(itemEarring, 15),
+			place: world.ItemPlaceEquip, slot: earringSlot, item: refinedItem(itemEarring, 15),
+			wantItem: refinedItem(itemEarring, 15),
 		},
 	}
 	for _, tt := range cases {

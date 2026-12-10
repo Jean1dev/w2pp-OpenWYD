@@ -96,13 +96,13 @@ func (d *Dispatcher) refineRiskBranch(w *world.World, s *world.Session, e *world
 // it, so it is not repeated here.
 func (d *Dispatcher) refineCelestialFamily(w *world.World, s *world.Session, e *world.Entity, t refineTarget, src, level, maxLevel int, destroy bool) {
 	if level >= maxLevel {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 	// The same bootstrap as the standard path (:241-262, :400-418), before the
 	// roll: a refusal here draws no rand().
 	if level == 0 && !refine.Bootstrap(t.item) {
-		d.refineDustReject(w, s, e, src, refineMessageCantMore)
+		d.refineDustReject(w, s, e, src, cantRefineMore)
 		return
 	}
 
@@ -131,7 +131,7 @@ func (d *Dispatcher) refineEarring(w *world.World, s *world.Session, e *world.En
 // then the motion. From +10 up the aux is the gem index, so BASE_SetItemSanc's
 // 0 drops the gem too; reproduced.
 func (d *Dispatcher) refineRiskSucceed(w *world.World, s *world.Session, e *world.Entity, t refineTarget, src, level int) {
-	d.sendRefineMessage(w, s, refineMessageSuccess)
+	d.refineMessage(w, s, refineSuccess)
 	refine.Set(t.item, level+1, 0)
 	d.refreshScore(e)
 	d.sendScore(w, s, e)
@@ -144,7 +144,7 @@ func (d *Dispatcher) refineRiskSucceed(w *world.World, s *world.Session, e *worl
 // :766-796). Unlike the standard path, no second rand() is drawn: there is no
 // pity on these branches.
 func (d *Dispatcher) refineRiskFail(w *world.World, s *world.Session, e *world.Entity, t refineTarget, src int, destroy bool) {
-	d.sendRefineMessage(w, s, refineMessageFailure)
+	d.refineMessage(w, s, failToRefine)
 	consumeOneItem(&e.Carry[src])
 	if destroy {
 		*t.item = world.Item{}
