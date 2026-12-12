@@ -6,7 +6,10 @@ import (
 )
 
 const (
-	kingdomTickPeriod = 6
+	// kingdomTickPeriod is SecCounter%6 of the 500 ms ProcessSecTimer
+	// (ProcessSecMinTimer.cpp:1702, Server.cpp:4086) = every 3 s; the world
+	// tick is 1 s, so the legacy N is halved (issue #530).
+	kingdomTickPeriod = 3
 	envEffectWall     = 32
 	kingHarabardGen   = 8
 	kingGlantuarGen   = 9
@@ -32,7 +35,7 @@ func sameKingdom(a, b uint8) bool {
 	return a == b && (a == clanHekalotia || a == clanAkelonia)
 }
 
-// tickKingdomRvR ports the six-second kingdom wall pulse and the minute-delayed
+// tickKingdomRvR ports the three-second kingdom wall pulse and the minute-delayed
 // throne-room clear state machines (ProcessSecMinTimer.cpp:1702-1713,2621-2643).
 func (d *Dispatcher) tickKingdomRvR(w *world.World) {
 	if d.tickCount%kingdomTickPeriod == 0 {
