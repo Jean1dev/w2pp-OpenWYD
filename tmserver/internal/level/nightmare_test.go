@@ -15,8 +15,11 @@ func TestNightmareExpReward(t *testing.T) {
 	}{
 		{"normal full base", 0, 2, 50, 1000, 0, ExpEvents{KefraLive: true}, 510},
 		{"normal no mortal divisor", 0, 2, 350, 1000, 0, ExpEvents{KefraLive: true}, 510},
-		{"mystic arch float32", 1, 1, 50, 1000, 0, ExpEvents{KefraLive: true}, 607},
-		{"mystic arch upper band", 1, 1, 380, 21000, 0, ExpEvents{KefraLive: true}, 714},
+		// Arch rates on half the mob EXP (GetExpApply ×0.50, issue #531):
+		// 500 ÷0.84f = 595 → ×0.6 = 357 → −15% = 304.
+		{"mystic arch float32", 1, 1, 50, 1000, 0, ExpEvents{KefraLive: true}, 304},
+		// 10500 ÷15 = 700 → ×0.6 = 420 → −15% = 357.
+		{"mystic arch upper band", 1, 1, 380, 21000, 0, ExpEvents{KefraLive: true}, 357},
 		{"arcane celestial level offset", 2, 3, 50, 32000, 0, ExpEvents{KefraLive: true}, 51},
 		{"arcane celestial CS", 2, 4, 50, 32000, 0, ExpEvents{KefraLive: true}, 51},
 		{"arcane super celestial", 2, 5, 50, 32000, 0, ExpEvents{KefraLive: true}, 51},

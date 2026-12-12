@@ -23,9 +23,10 @@ func TestPartyExpReward(t *testing.T) {
 		{name: "low member held to killer cap", mobExp: 295, memberLevel: 3, mobLevel: 3, classMaster: classMortal, killerCap: 194, want: 165},
 		// 194 + 20% = 232 → −15% = 198.
 		{name: "killer item bonus applies", mobExp: 295, memberLevel: 3, mobLevel: 3, classMaster: classMortal, killerCap: 194, killerBonus: 20, want: 198},
-		// isExp 100000 → 450*100000/280=160714 → ÷0.85f=189075 → ×0.6=113445
-		// (cap does not bind) → −15% = 96429.
-		{name: "arch member uses arch divisors", mobExp: 100_000, memberLevel: 250, mobLevel: 250, classMaster: classArch, killerCap: 1_000_000, want: 96429},
+		// Arch rates on half the mob EXP (GetExpApply ×0.50, issue #531): isExp
+		// 50000 → 450*50000/280=80357 → ÷0.85f=94537 → ×0.6=56722
+		// (cap does not bind) → −15% = 48214.
+		{name: "arch member uses arch divisors", mobExp: 100_000, memberLevel: 250, mobLevel: 250, classMaster: classArch, killerCap: 1_000_000, want: 48214},
 		{name: "zero killer cap pays nothing", mobExp: 295, memberLevel: 3, mobLevel: 3, classMaster: classMortal, killerCap: 0, want: 0},
 		// ExpApply level-gap penalty zeroes the member's own isExp.
 		{name: "overleveled member gets nothing", mobExp: 1000, memberLevel: 100, mobLevel: 30, classMaster: classMortal, killerCap: 1000, want: 0},
