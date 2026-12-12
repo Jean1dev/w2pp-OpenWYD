@@ -190,3 +190,31 @@ func (d *Dispatcher) sendWarInfo(w *world.World, s *world.Session, e *world.Enti
 	body := protocol.EncodeStandardParm3(int32(war), int32(d.guildZones[4].Clan), int32(ally))
 	w.SendTo(s, protocol.Header{Type: protocol.MsgSendWarInfo, ID: protocol.IDScene}, body)
 }
+
+// msgOnlyNamedGuild is _NN_Only_Named_Guild (173).
+const msgOnlyNamedGuild = "Dispon\xedvel somente para guildas com nomes."
+
+// endGuildRelation runs /fimguerra (kind War) and /fimirma (kind Ally), the
+// cancel path the client opcodes refuse (_MSG_MessageWhisper.cpp:1216-1330).
+// Any guild rank may cancel, not only the leader, but the legacy demands a
+// guild id in (0, 65536), GuildLevel != 0 and something in Equip[15]; anyone
+// else is ignored without a word (GW-09). An unregistered guild name gets
+// _NN_Only_Named_Guild (GW-10).
+func (d *Dispatcher) endGuildRelation(w *world.World, s *world.Session, kind world.GuildRelationKind) {
+	e := w.Entity(s.Conn)
+	if e == nil || s.Mode != world.UserPlay {
+		return
+	}
+	if e.Guild == 0 || int(e.Guild) >= maxGuildID || e.GuildLevel == 0 || e.Equip[reinoCapeSlot].Index == 0 {
+		return
+	}
+	if d.guildName(w, e.Guild) == "" {
+		d.sendClientMessage(w, s, msgOnlyNamedGuild)
+		return
+	}
+	if kind == world.GuildRelationWar {
+		d.doWar(w, e.Guild, 0)
+		return
+	}
+	d.doAlly(w, e.Guild, 0)
+}

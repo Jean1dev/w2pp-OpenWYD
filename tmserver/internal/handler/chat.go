@@ -389,6 +389,14 @@ func (d *Dispatcher) runCommand(w *world.World, s *world.Session, name string, a
 		d.leaveGuild(w, s)
 		return true
 	}
+	if cmd == "fimguerra" {
+		d.endGuildRelation(w, s, world.GuildRelationWar)
+		return true
+	}
+	if cmd == "fimirma" {
+		d.endGuildRelation(w, s, world.GuildRelationAlly)
+		return true
+	}
 	if cmd == "destravar40" {
 		d.destravarCelestial(w, s, false)
 		return true

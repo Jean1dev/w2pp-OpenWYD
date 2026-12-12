@@ -186,3 +186,130 @@ func TestGuildAllyDoAlly(t *testing.T) {
 	readGuildFrames(t, a).want(t, "A (re-declared)",
 		[]string{"Guilda Alfa solicitou alian\xe7a com Guilda Gama."}, [][3]int32{{0, 0, guildGama}})
 }
+
+// TestGuildEndCommands pins issue #537: /fimguerra and /fimirma cancel through
+// DoWar/DoAlly with target 0 (_MSG_MessageWhisper.cpp:1216-1330).
+func TestGuildEndCommands(t *testing.T) {
+	t.Run("mutual war canceled on both sides", func(t *testing.T) {
+		addr, stop := startGuildWarServer(t, guildWarDB())
+		defer stop()
+		a, b, c := enterGuildLeaders(t, addr)
+		defer a.Close()
+		defer b.Close()
+		defer c.Close()
+		sendRelation(t, a, protocol.MsgWar, guildAlfa, guildBeta)
+		sendRelation(t, b, protocol.MsgWar, guildBeta, guildAlfa)
+		for _, conn := range []net.Conn{a, b, c} {
+			readGuildFrames(t, conn)
+		}
+
+		whisperFrame(t, b, "fimguerra", "")
+		text := []string{"Guilda Beta solicitou o cancelamento da guerra com Guilda Alfa."}
+		readGuildFrames(t, a).want(t, "A", text, [][3]int32{{0, 0, 0}})
+		readGuildFrames(t, b).want(t, "B", text, [][3]int32{{0, 0, 0}})
+		readGuildFrames(t, c).want(t, "C", nil, nil)
+
+		// Both sides are clear: a new declaration is one-sided again.
+		sendRelation(t, a, protocol.MsgWar, guildAlfa, guildGama)
+		readGuildFrames(t, a).want(t, "A (new war)", []string{"Guilda Alfa declarou guerra para a Guilda Gama."}, nil)
+	})
+
+	t.Run("pending declaration canceled", func(t *testing.T) {
+		addr, stop := startGuildWarServer(t, guildWarDB())
+		defer stop()
+		a, b, c := enterGuildLeaders(t, addr)
+		defer a.Close()
+		defer b.Close()
+		defer c.Close()
+		sendRelation(t, a, protocol.MsgWar, guildAlfa, guildBeta)
+		readGuildFrames(t, a)
+		readGuildFrames(t, b)
+
+		whisperFrame(t, a, "fimguerra", "")
+		text := []string{"Guilda Alfa cancelou a declara\xe7\xe3o de guerra \xe0 Guilda Beta."}
+		readGuildFrames(t, a).want(t, "A", text, nil)
+		readGuildFrames(t, b).want(t, "B", text, nil)
+		readGuildFrames(t, c).want(t, "C", nil, nil)
+	})
+
+	t.Run("fimirma ends the alliance", func(t *testing.T) {
+		addr, stop := startGuildWarServer(t, guildWarDB())
+		defer stop()
+		a, b, c := enterGuildLeaders(t, addr)
+		defer a.Close()
+		defer b.Close()
+		defer c.Close()
+		sendRelation(t, a, protocol.MsgGuildAlly, guildAlfa, guildBeta)
+		for _, conn := range []net.Conn{a, b, c} {
+			readGuildFrames(t, conn)
+		}
+
+		whisperFrame(t, a, "fimirma", "")
+		text := []string{"Guilda Alfa finalizou alian\xe7a com Guilda Beta."}
+		readGuildFrames(t, a).want(t, "A", text, [][3]int32{{0, 0, 0}})
+		readGuildFrames(t, b).want(t, "B", text, nil)
+	})
+
+	t.Run("no war is a handled no-op", func(t *testing.T) {
+		addr, stop := startGuildWarServer(t, guildWarDB())
+		defer stop()
+		a, b, c := enterGuildLeaders(t, addr)
+		defer a.Close()
+		defer b.Close()
+		defer c.Close()
+		whisperFrame(t, a, "fimguerra", "")
+		readGuildFrames(t, a).want(t, "A", nil, nil) // no NoticeNotConnected either
+	})
+}
+
+// TestGuildEndCommandGates pins GW-09 and GW-10: without Equip[15] or a guild
+// rank the command is silently ignored; a guild without a registered name gets
+// _NN_Only_Named_Guild. A plain member (GuildLevel 1) may cancel.
+func TestGuildEndCommandGates(t *testing.T) {
+	cape := [world.MaxEquip]world.Item{reinoCapeSlot: {Index: 4006}}
+	tests := []struct {
+		name  string
+		state world.CharacterState
+		want  []string
+	}{
+		{"no cape (GW-09)", world.CharacterState{GuildID: guildAlfa, GuildLevel: guildLeaderLevel}, nil},
+		{"no rank", world.CharacterState{GuildID: guildAlfa, Equip: cape}, nil},
+		{"no guild", world.CharacterState{Equip: cape}, nil},
+		{"unnamed guild (GW-10)", world.CharacterState{GuildID: 99, GuildLevel: guildLeaderLevel, Equip: cape}, []string{msgOnlyNamedGuild}},
+		{"member of a guild without war", world.CharacterState{GuildID: guildAlfa, GuildLevel: 1, Equip: cape}, nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			db := guildWarDB()
+			st := tc.state
+			st.Slot, st.Name, st.X, st.Y, st.HP, st.MaxHP = 0, "Hero", 5, 5, 1000, 1000
+			db.loads[7] = st
+			addr, stop := startGuildWarServer(t, db)
+			defer stop()
+			a := enterWorldAs(t, addr, "tester")
+			defer a.Close()
+			drainRaw(t, a)
+
+			whisperFrame(t, a, "fimguerra", "")
+			readGuildFrames(t, a).want(t, "caller", tc.want, nil)
+		})
+	}
+}
+
+// TestGuildEndCommandMemberCancels: the legacy does not demand the leader for
+// /fimguerra, only a guild rank (GuildLevel != 0).
+func TestGuildEndCommandMemberCancels(t *testing.T) {
+	db := guildWarDB()
+	db.guildRelations = []world.GuildRelation{{GuildID: guildAlfa, TargetGuildID: guildBeta, Kind: world.GuildRelationWar}}
+	st := db.loads[7]
+	st.GuildLevel = 1
+	db.loads[7] = st
+	addr, stop := startGuildWarServer(t, db)
+	defer stop()
+	a := enterWorldAs(t, addr, "tester")
+	defer a.Close()
+	drainRaw(t, a)
+
+	whisperFrame(t, a, "fimguerra", "")
+	readGuildFrames(t, a).want(t, "member", []string{"Guilda Alfa cancelou a declara\xe7\xe3o de guerra \xe0 Guilda Beta."}, nil)
+}
