@@ -388,20 +388,30 @@ func (d *Dispatcher) war(w *world.World, s *world.Session, _ protocol.Header, pa
 	d.guildRelay(w, s, payload, world.GuildRelationWar)
 }
 
+// guildRelay validates a leader's _MSG_War/_MSG_GuildAlly like Exec_MSG_War
+// and Exec_MSG_GuildAlly (_MSG_War.cpp:27-34, _MSG_GuildAlly.cpp:28-35): both
+// ids in [1, 65536) — a 0 target (cancel) only comes from /fimguerra and
+// /fimirma — and the sender the leader of that guild. A guild naming itself is
+// dropped too: the legacy would store the self-relation, which the store
+// refuses (ErrConflict) and no rule reads.
 func (d *Dispatcher) guildRelay(w *world.World, s *world.Session, payload []byte, kind world.GuildRelationKind) {
 	e := w.Entity(s.Conn)
 	if e == nil {
 		return
 	}
 	guild, target, ok := protocol.StandardParm2(payload)
-	if !ok || guild <= 0 || guild >= 65536 || target < 0 || target >= 65536 {
+	if !ok || guild <= 0 || guild >= maxGuildID || target <= 0 || target >= maxGuildID || guild == target {
 		return
 	}
 	if e.Guild != uint16(guild) || e.GuildLevel != guildLeaderLevel {
 		return
 	}
-	p := w.Persistence()
 	guildID, targetID := uint16(guild), uint16(target)
+	if kind == world.GuildRelationWar {
+		d.doWar(w, guildID, targetID)
+		return
+	}
+	p := w.Persistence()
 	w.Go(s, func() func(*world.World, *world.Session) {
 		err := p.SetGuildRelation(context.Background(), guildID, targetID, kind)
 		return func(w *world.World, s *world.Session) {
@@ -410,7 +420,7 @@ func (d *Dispatcher) guildRelay(w *world.World, s *world.Session, payload []byte
 				return
 			}
 			d.applyGuildRelation(guildID, targetID, kind)
-			d.sendWarInfoToGuild(w, guildID)
+			d.sendWarInfoToGuilds(w, guildID)
 		}
 	})
 }
@@ -515,17 +525,6 @@ func (d *Dispatcher) persistGuildZone(w *world.World, s *world.Session, z world.
 			if err != nil {
 				d.log.Warn("persist guild zone failed", "zone", z.Zone, "err", err)
 			}
-		}
-	})
-}
-
-func (d *Dispatcher) sendWarInfoToGuild(w *world.World, guildID uint16) {
-	warTarget := int32(d.guildWars[guildID])
-	allyTarget := int32(d.guildAllies[guildID])
-	body := protocol.EncodeStandardParm3(warTarget, 0, allyTarget)
-	w.ForEachPlaying(-1, func(s *world.Session, e *world.Entity) {
-		if e.Guild == guildID {
-			w.SendTo(s, protocol.Header{Type: protocol.MsgSendWarInfo, ID: protocol.IDScene}, body)
 		}
 	})
 }
