@@ -332,6 +332,27 @@ func TestGuildHandoverCommand(t *testing.T) {
 	}
 }
 
+// TestGuildHandoverNotConnected pins issue #536: an offline name gets the
+// _NN_Not_Connected chat text (_MSG_MessageWhisper.cpp:455-458), not a
+// MessageBoxOk, and nothing else happens (no transfer, no tag refresh).
+func TestGuildHandoverNotConnected(t *testing.T) {
+	db := newDB()
+	db.loads = map[int64]world.CharacterState{
+		7: {Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000, Clan: 1, GuildID: 5, GuildLevel: 9},
+	}
+	addr, stop, _ := startServerClock(t, db)
+	defer stop()
+	a := enterWorldAs(t, addr, "tester")
+	defer a.Close()
+	drainRaw(t, a)
+
+	whisperFrame(t, a, "handover", "NaoExisteX")
+	expectPanel(t, a, notConnected)
+	if ty, _, ok := readMaybeRaw(t, a); ok {
+		t.Fatalf("/handover offline sent extra packet %#x", ty)
+	}
+}
+
 // TestCommandChaosPoints verifies /cp reports the caller's chaos points as a
 // MessageChat line. A freshly logged-in player is never guilty, so the value is 0.
 func TestCommandChaosPoints(t *testing.T) {

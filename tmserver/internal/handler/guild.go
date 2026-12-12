@@ -212,11 +212,11 @@ func (d *Dispatcher) handoverGuild(w *world.World, s *world.Session, args []byte
 	}
 	name := strings.TrimSpace(cstr(args))
 	targetSession, target := w.SessionByName(name)
-	if targetSession == nil || target == nil || target.ID == s.Conn {
-		d.notify(w, s, NoticeNotConnected)
-		return
-	}
-	if targetSession.Mode != world.UserPlay {
+	// Both "not found" and "not in play" are the _NN_Not_Connected chat text
+	// (SendClientMessage, _MSG_MessageWhisper.cpp:455-467), not a MessageBoxOk
+	// notice (issue #536).
+	if targetSession == nil || target == nil || target.ID == s.Conn || targetSession.Mode != world.UserPlay {
+		d.sendClientMessage(w, s, notConnected)
 		return
 	}
 	if target.Guild != e.Guild {
