@@ -15,6 +15,8 @@ const (
 	msgWarStarted         = "Guilda %s aceitou o desafio da Guilda %s."                       // _SS_War_Started (211)
 	msgWarCanceled        = "Guilda %s solicitou o cancelamento da guerra com Guilda %s."     // _SS_War_Canceled (212)
 	msgWarDeclareCanceled = "Guilda %s cancelou a declara\xe7\xe3o de guerra \xe0 Guilda %s." // _SS_War_declare_canceled (221)
+	msgAllyCanceled       = "Guilda %s finalizou alian\xe7a com Guilda %s."                   // _SS_Ally_Canceled (286)
+	msgAllyDeclared       = "Guilda %s solicitou alian\xe7a com Guilda %s."                   // _SS_Ally_Declared (287)
 )
 
 // maxGuildID bounds every guild id the legacy relation code accepts
@@ -77,14 +79,39 @@ func (d *Dispatcher) doWar(w *world.World, myGuild, target uint16) {
 	d.noticeGuild(w, myWar, text)
 }
 
-// setGuildWar applies one war relation in memory and persists it off the loop.
+// doAlly ports DoAlly (Server.cpp:8636-8690). An alliance is one-directional
+// and never replaced in one step: a guild without an ally declares it
+// (_SS_Ally_Declared to everyone); a guild that already has one only breaks it
+// (_SS_Ally_Canceled naming the current ally) and the new target is ignored,
+// so a second _MSG_GuildAlly is a cancel (issue #540, AL-02). target 0 comes
+// from /fimirma. Either way the guild's members get a fresh WarInfo.
+func (d *Dispatcher) doAlly(w *world.World, myGuild, target uint16) {
+	if myGuild == 0 {
+		return
+	}
+	myName := d.guildName(w, myGuild)
+	if ally := d.guildAllies[myGuild]; ally != 0 {
+		d.noticeAll(w, fmt.Sprintf(msgAllyCanceled, myName, d.guildName(w, ally)))
+		d.setGuildRelation(w, myGuild, 0, world.GuildRelationAlly)
+	} else if target != 0 {
+		d.noticeAll(w, fmt.Sprintf(msgAllyDeclared, myName, d.guildName(w, target)))
+		d.setGuildRelation(w, myGuild, target, world.GuildRelationAlly)
+	}
+	d.sendWarInfoToGuilds(w, myGuild)
+}
+
+// setGuildRelation applies one relation in memory and persists it off the loop.
 // The in-memory map is authoritative while the server runs (the legacy keeps
 // g_pGuildWar in the TM too); a failed write is logged and heals on the next
 // relation change or is lost on restart, like the other fire-and-forget guild
 // writes (persistGuildMember).
+func (d *Dispatcher) setGuildRelation(w *world.World, guild, target uint16, kind world.GuildRelationKind) {
+	d.applyGuildRelation(guild, target, kind)
+	d.persistGuildRelation(w, guild, target, kind)
+}
+
 func (d *Dispatcher) setGuildWar(w *world.World, guild, target uint16) {
-	d.applyGuildRelation(guild, target, world.GuildRelationWar)
-	d.persistGuildRelation(w, guild, target, world.GuildRelationWar)
+	d.setGuildRelation(w, guild, target, world.GuildRelationWar)
 }
 
 func (d *Dispatcher) persistGuildRelation(w *world.World, guild, target uint16, kind world.GuildRelationKind) {

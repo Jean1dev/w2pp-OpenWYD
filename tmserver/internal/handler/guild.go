@@ -411,18 +411,7 @@ func (d *Dispatcher) guildRelay(w *world.World, s *world.Session, payload []byte
 		d.doWar(w, guildID, targetID)
 		return
 	}
-	p := w.Persistence()
-	w.Go(s, func() func(*world.World, *world.Session) {
-		err := p.SetGuildRelation(context.Background(), guildID, targetID, kind)
-		return func(w *world.World, s *world.Session) {
-			if err != nil {
-				d.log.Warn("guild relation failed", "conn", s.Conn, "guild", guildID, "target", targetID, "kind", kind, "err", err)
-				return
-			}
-			d.applyGuildRelation(guildID, targetID, kind)
-			d.sendWarInfoToGuilds(w, guildID)
-		}
-	})
+	d.doAlly(w, guildID, targetID)
 }
 
 // challange handles _MSG_Challange (0x028E): status/collection for a guild zone.

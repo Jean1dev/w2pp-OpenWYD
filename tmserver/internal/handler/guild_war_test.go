@@ -158,3 +158,31 @@ func TestGuildWarDoWar(t *testing.T) {
 	sendRelation(t, a, protocol.MsgWar, guildAlfa, 0)
 	readGuildFrames(t, a).want(t, "A (target 0)", nil, nil)
 }
+
+// TestGuildAllyDoAlly ports DoAlly (Server.cpp:8636-8690, issue #540): the
+// first alliance is announced to everyone; a second _MSG_GuildAlly from an
+// allied guild only ends the current alliance and does not ally with the new
+// target (AL-02). Only the declaring guild gets WarInfo.
+func TestGuildAllyDoAlly(t *testing.T) {
+	addr, stop := startGuildWarServer(t, guildWarDB())
+	defer stop()
+	a, b, c := enterGuildLeaders(t, addr)
+	defer a.Close()
+	defer b.Close()
+	defer c.Close()
+
+	sendRelation(t, a, protocol.MsgGuildAlly, guildAlfa, guildBeta)
+	declared := []string{"Guilda Alfa solicitou alian\xe7a com Guilda Beta."}
+	readGuildFrames(t, a).want(t, "A (declared)", declared, [][3]int32{{0, 0, guildBeta}})
+	readGuildFrames(t, b).want(t, "B (declared)", declared, nil)
+	readGuildFrames(t, c).want(t, "C (declared)", declared, nil)
+
+	sendRelation(t, a, protocol.MsgGuildAlly, guildAlfa, guildGama) // AL-02
+	canceled := []string{"Guilda Alfa finalizou alian\xe7a com Guilda Beta."}
+	readGuildFrames(t, a).want(t, "A (AL-02)", canceled, [][3]int32{{0, 0, 0}})
+	readGuildFrames(t, c).want(t, "C (AL-02)", canceled, nil)
+
+	sendRelation(t, a, protocol.MsgGuildAlly, guildAlfa, guildGama)
+	readGuildFrames(t, a).want(t, "A (re-declared)",
+		[]string{"Guilda Alfa solicitou alian\xe7a com Guilda Gama."}, [][3]int32{{0, 0, guildGama}})
+}
