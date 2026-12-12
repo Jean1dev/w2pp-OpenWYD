@@ -231,7 +231,7 @@ func (e *Entity) SetAffect(affectType, affectValue, affectTime, aggressive, time
 // NPCs are excluded); types 1/3/10 clamp to 2 ticks. Periodic affects share the
 // AffectTime column with the cast buffs, so they take the same dur tuning.
 func (e *Entity) SetTick(tickType, tickValue, affectTime, aggressive, delay, level int, dur AffectDuration) bool {
-	if e.Merchant == 1 && !IsPlayer(e.ID) {
+	if e.MobMerchant == 1 && !IsPlayer(e.ID) { // STRUCT_MOB.Merchant, not the Score copy (issue #529)
 		return false
 	}
 	if e.Rsv&RsvBlock != 0 && aggressive != 0 {

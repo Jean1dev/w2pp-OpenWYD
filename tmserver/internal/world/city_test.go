@@ -96,4 +96,18 @@ func TestSpawnMobClassifiesTownNPCsAsNonCombat(t *testing.T) {
 	if e := w.Entity(merchant); e == nil || !e.NonCombatNPC {
 		t.Fatalf("merchant NonCombatNPC = %v, want true", e)
 	}
+
+	// Issue #529: only STRUCT_MOB.Merchant (byte 17) protects. The Zakum/guard
+	// monsters and every BaseSummon pet carry a CurrentScore.Merchant flag with
+	// byte 17 at 0 and must fight; Torre_de_Thor is the reverse (byte 17 = 4).
+	scoreOnly := genMobTemplate(0)
+	scoreOnly[92+12] = 64
+	if e := w.Entity(w.SpawnMob(scoreOnly, 0, 0)); e == nil || e.NonCombatNPC {
+		t.Fatalf("Score.Merchant-only monster NonCombatNPC = %v, want false", e)
+	}
+	mobOnly := genMobTemplate(0)
+	mobOnly[17] = 4
+	if e := w.Entity(w.SpawnMob(mobOnly, 0, 0)); e == nil || !e.NonCombatNPC || e.MobMerchant != 4 || e.Merchant != 0 {
+		t.Fatalf("MOB.Merchant-only NPC = %+v, want NonCombatNPC with MobMerchant 4", e)
+	}
 }

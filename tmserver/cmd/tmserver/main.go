@@ -450,6 +450,11 @@ func spawnNPCs(w *world.World, dir string, attrs *content.Grid, skipMerchants bo
 	// is documented as informational-only for STRUCT_MOB.Merchant, see
 	// mob-template-editing-frontend.md §6.3) can't turn a monster into a
 	// "merchant" that vanishes from NPCGener.txt, or vice versa.
+	//
+	// It stays on CurrentScore.Merchant even though combat protection now reads
+	// STRUCT_MOB.Merchant (issue #529): `dbserver import-npcs` and the boot
+	// catalog reconcile pick the DB-managed blocks by that same Score field,
+	// and ApplyNPCConfigBoot refuses to start unless both sides agree on the set.
 	type loadedTemplate struct {
 		bytes       []byte
 		rawMerchant uint8

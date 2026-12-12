@@ -80,13 +80,13 @@ func TestSpawnMobCopiesTemplateCoin(t *testing.T) {
 	}
 }
 
-// TestRespawnSkipsNPC verifies that a non-monster NPC (Merchant != 0) is never
+// TestRespawnSkipsNPC verifies that a non-monster NPC (MobMerchant != 0) is never
 // queued for respawn — shops/quest givers don't die.
 func TestRespawnSkipsNPC(t *testing.T) {
 	w := New(Config{GridDim: 16}, slogDiscard(), nil, nil)
 
 	id := w.SpawnMob(make([]byte, structMobTemplateSize), 5, 6)
-	w.Entity(id).Merchant = 1 // mark as a merchant NPC
+	w.Entity(id).MobMerchant = 1 // mark as a merchant NPC (STRUCT_MOB.Merchant, issue #529)
 
 	w.DespawnMob(id, 1)
 	if len(w.respawnQueue) != 0 {

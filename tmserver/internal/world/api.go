@@ -104,7 +104,7 @@ func (w *World) SpawnMobAt(sp MobSpawn) int {
 	}
 	b := protocol.ParseMobBasics(template)
 	e := &Entity{
-		ID: id, Mode: MobIdle, Name: b.Name, Clan: b.Clan, Class: b.Class, Merchant: b.Merchant,
+		ID: id, Mode: MobIdle, Name: b.Name, Clan: b.Clan, Class: b.Class, Merchant: b.Merchant, MobMerchant: b.MobMerchant,
 		AttackRun: b.AttackRun,
 		X:         x, Y: y, SpawnX: x, SpawnY: y, Level: b.Level, AC: b.Ac, Damage: b.Damage, Exp: b.Exp,
 		// The template's gold feeds the kill's gold drop (loot.GoldDrop, MOB.Coin).
@@ -130,7 +130,11 @@ func (w *World) SpawnMobAt(sp MobSpawn) int {
 		SegmentX: x, SegmentY: y,
 		WaitTicks: sp.SegWait[0],
 	}
-	e.NonCombatNPC = nonCombatNPC(e.Merchant, e.Clan, e.X, e.Y)
+	// Protection keys on STRUCT_MOB.Merchant (byte 17), the field the legacy
+	// reads (_MSG_Attack.cpp:340). Score.Merchant marked every BaseSummon pet and
+	// the Zakum/guard monsters as service NPCs, which then neither fought nor
+	// took damage (issue #529).
+	e.NonCombatNPC = nonCombatNPC(e.MobMerchant, e.Clan, e.X, e.Y)
 	for i, r := range b.Resist {
 		e.Resist[i] = int16(r)
 	}
@@ -215,7 +219,7 @@ func (w *World) DespawnMob(id int, removeType int32) {
 	// Generator population accounting on death (DeleteMob decrements
 	// CurrentNumMob, Server.cpp:7825-7831, clamped at 0).
 	gen := w.GeneratorAt(int(e.GenIndex))
-	if removeType == 1 && e.Merchant == 0 && !e.NonCombatNPC && gen != nil {
+	if removeType == 1 && e.MobMerchant == 0 && !e.NonCombatNPC && gen != nil {
 		if gen.CurrentNumMob--; gen.CurrentNumMob < 0 {
 			gen.CurrentNumMob = 0
 		}
@@ -246,10 +250,10 @@ func (w *World) DespawnMob(id int, removeType int32) {
 	// there the timer refills whole groups and the queue would double-spawn.
 	// The 15s queue for MinuteGenerate<=0 blocks is our deliberate divergence
 	// (the original never regenerates those outside events). NPCs (shops/quest
-	// givers) don't die, so only schedule monsters (Merchant==0) killed in
+	// givers) don't die, so only schedule monsters (MobMerchant==0) killed in
 	// combat (removeType 1). Summoned pets never respawn — they carry a
 	// Template too, but their lifecycle belongs to the summoner.
-	if removeType == 1 && e.Merchant == 0 && !e.NonCombatNPC && e.Template != nil && e.Summoner == 0 &&
+	if removeType == 1 && e.MobMerchant == 0 && !e.NonCombatNPC && e.Template != nil && e.Summoner == 0 &&
 		!IsKefraGenerator(int(e.GenIndex)) && !IsWaterGenerator(int(e.GenIndex)) && NightmareGenerator(int(e.GenIndex)) < 0 && !IsRuneQuestGenerator(int(e.GenIndex)) &&
 		(gen == nil || gen.MinuteGenerate <= 0) {
 		w.respawnQueue = append(w.respawnQueue, respawnEntry{
