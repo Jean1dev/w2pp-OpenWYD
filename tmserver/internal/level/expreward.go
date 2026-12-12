@@ -39,7 +39,8 @@ type ExpEvents struct {
 // the training grounds. (game-rules.md §1 previously transcribed the
 // Nightmare-map branch at :443-590, whose divisor tables differ.)
 //
-// Pipeline, in legacy order: GetExpApply level-ratio scaling (celestial tiers
+// Pipeline, in legacy order: GetExpApply level-ratio scaling (Arch on half the
+// mob EXP, archExpBase; celestial tiers
 // rated at MAX_LEVEL, ExpApplyLevel) → +MAX_LEVEL+1
 // level offset for celestial tiers → ×450/(30+myLevel) → the (0,10M] gate →
 // per-tier level divisors → ×0.6 → capped at the un-split GetExpApply value
@@ -62,6 +63,7 @@ func SoloExpReward(mobExp int64, killerLevel, mobLevel int32, classMaster uint8,
 // the mob, not its own. The Celestial EXP floor applies to it as it does to the
 // member's isExp (same as WaterExpKillerCap).
 func KillerExpCap(mobExp int64, killerLevel, mobLevel int32, classMaster uint8, ev ExpEvents) int64 {
+	mobExp = archExpBase(mobExp, classMaster)
 	return celestialExpApply(ExpApply(mobExp, ExpApplyLevel(killerLevel, classMaster), mobLevel), mobExp, classMaster, ev)
 }
 
@@ -128,6 +130,7 @@ func PartyTrainingFieldExpReward(mobExp int64, memberLevel, mobLevel int32, clas
 // the killer's GetExpApply (KillerExpCap); for the killer itself both are the
 // same expression (:1276 and :1360).
 func soloBaseExp(mobExp int64, memberLevel, mobLevel int32, classMaster uint8, eMob int64, expBonus int32, ev ExpEvents) int64 {
+	mobExp = archExpBase(mobExp, classMaster)
 	isExp := celestialExpApply(ExpApply(mobExp, ExpApplyLevel(memberLevel, classMaster), mobLevel), mobExp, classMaster, ev)
 	if isExp <= 0 {
 		return 0
@@ -234,4 +237,17 @@ func applyTierDivisors(exp, myLevel int64, classMaster uint8) int64 {
 		}
 	}
 	return exp
+}
+
+// archExpBase is the ARCH branch of GetExpApply (GetFunc.cpp:1028-1038): an
+// Arch rates every kill on half the mob's EXP, `exp = (int)(exp * 0.50)`,
+// before the level ratio. The quest locks of the same branch (level 354+
+// without Level355, 369+ without Level370) return 0 for the whole kill and
+// live with the caller (handler archExpLocked), like the Celestial ones.
+// Issue #531: the general-field and Nightmare paths had skipped the halving.
+func archExpBase(mobExp int64, classMaster uint8) int64 {
+	if classMaster == classArch && mobExp > 0 {
+		return int64(float64(mobExp) * 0.50)
+	}
+	return mobExp
 }

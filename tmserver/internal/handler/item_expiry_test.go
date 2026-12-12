@@ -250,7 +250,7 @@ func TestSweepOnlyEvery120Ticks(t *testing.T) {
 	var still bool
 	runInLoop(t, w, func() {
 		w.ForEachPlayer(func(_ *world.Session, e *world.Entity) { e.Equip[costumeEquipSlot].ExpiresAt = time.Now().Unix() - 1 })
-		d.tickCount = 0 // next Tick is 1, not a multiple of 120
+		d.tickCount = 0 // next Tick is 1, not a multiple of expirySweepTicks
 		d.Tick(w)
 		w.ForEachPlayer(func(_ *world.Session, e *world.Entity) { still = !e.Equip[costumeEquipSlot].Empty() })
 	})

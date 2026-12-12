@@ -282,7 +282,8 @@ type Entity struct {
 	// shared by reference — no copy). Retained so the mob can be re-spawned at its
 	// SpawnX/SpawnY after it dies (world/respawn.go). nil for players.
 	Template     []byte
-	Merchant     uint8 // bit-packed: spawn city in bits 6-7 (lote2-movimento.md ChangeCity)
+	Merchant     uint8 // bit-packed: spawn city in bits 6-7 (lote2-movimento.md ChangeCity); mobs: the template's CurrentScore.Merchant
+	MobMerchant  uint8 // mobs: the template's STRUCT_MOB.Merchant (byte 17), the NPC type the legacy routes and protects by (issue #529)
 	NonCombatNPC bool  // true for town/service NPCs protected from player damage
 	Grade        uint8 // NPC sub-type for Merchant==100 quest NPCs (EF_GRADE0 of Equip[0])
 

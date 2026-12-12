@@ -39,7 +39,7 @@ const (
 	premiumMountLast   = 3989
 	costumeEquipSlot   = 12
 	costumeExpiryDays  = 30
-	expirySweepTicks   = 120 // SecCounter % 120 (ProcessSecMinTimer.cpp:585); 1 tick = 1 s
+	expirySweepTicks   = 60 // SecCounter%120 of the 500 ms ProcessSecTimer (ProcessSecMinTimer.cpp:585) = 60 s; 1 tick = 1 s (issue #530)
 	legacyDateYearBase = 2000
 )
 

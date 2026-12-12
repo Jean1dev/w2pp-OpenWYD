@@ -19,7 +19,8 @@ func genMobTemplate(clan uint8) []byte {
 func genMerchantTemplate(merchant uint8) []byte {
 	b := genMobTemplate(0)
 	const cs = 92
-	b[cs+12] = merchant
+	b[17] = merchant    // STRUCT_MOB.Merchant: protection (issue #529)
+	b[cs+12] = merchant // CurrentScore.Merchant: real shop templates carry it too
 	return b
 }
 

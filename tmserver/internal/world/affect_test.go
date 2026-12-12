@@ -48,7 +48,7 @@ func TestSetTick(t *testing.T) {
 	if got := mob.Affect[0]; got.Type != 20 || got.Value != 75 || got.Time != 181 {
 		t.Errorf("tick slot = %+v, want type 20 value 75 time 181", got)
 	}
-	merchant := &Entity{ID: MaxUser + 6, Merchant: 1}
+	merchant := &Entity{ID: MaxUser + 6, MobMerchant: 1} // STRUCT_MOB.Merchant (issue #529)
 	if merchant.SetTick(20, 75, 150, 1, 120, 33, AffectDuration{}) {
 		t.Error("SetTick must refuse merchant NPCs")
 	}

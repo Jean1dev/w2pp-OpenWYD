@@ -72,6 +72,7 @@ type fakeDB struct {
 	transfers     int
 
 	guildRelations []world.GuildRelation // ListGuildRelations result
+	guilds         []world.GuildRecord   // ListGuilds result
 }
 
 // duelResult captures one RecordDuelResult call for assertions.
@@ -174,7 +175,7 @@ func (f *fakeDB) SetGuildRelation(context.Context, uint16, uint16, world.GuildRe
 	return nil
 }
 
-func (f *fakeDB) ListGuilds(context.Context) ([]world.GuildRecord, error) { return nil, nil }
+func (f *fakeDB) ListGuilds(context.Context) ([]world.GuildRecord, error) { return f.guilds, nil }
 
 func (f *fakeDB) ListGuildRelations(context.Context) ([]world.GuildRelation, error) {
 	return f.guildRelations, nil

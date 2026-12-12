@@ -29,6 +29,16 @@ func TestParseMobBasics(t *testing.T) {
 	if m.Name != "Ciclope_Forte" || m.Class != 1 || m.Level != 171 || m.Hp != 15000 || m.Exp != 1800 || m.Coin != 50 {
 		t.Errorf("ParseMobBasics = %+v", m)
 	}
+	// Issue #529: the two Merchant fields are read apart (BaseSummon shape:
+	// Score.Merchant 64, STRUCT_MOB.Merchant 0; a shop: byte 17 set).
+	b[92+12], b[17] = 64, 0
+	if m := ParseMobBasics(b); m.Merchant != 64 || m.MobMerchant != 0 {
+		t.Errorf("Merchant/MobMerchant = %d/%d, want 64/0", m.Merchant, m.MobMerchant)
+	}
+	b[92+12], b[17] = 0, 74
+	if m := ParseMobBasics(b); m.Merchant != 0 || m.MobMerchant != 74 {
+		t.Errorf("Merchant/MobMerchant = %d/%d, want 0/74", m.Merchant, m.MobMerchant)
+	}
 	if x, y := BaseMobSpawn(b); x != 2096 || y != 2096 {
 		t.Errorf("BaseMobSpawn = %d,%d want 2096,2096", x, y)
 	}

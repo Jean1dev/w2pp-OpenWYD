@@ -637,8 +637,9 @@ func targetMobWithClan(name string, clan, merchant byte, hp uint32) []byte {
 	b := make([]byte, 816)
 	copy(b[0:16], name)
 	b[16] = clan
-	const cs = 92 // CurrentScore offset
-	b[cs+12] = merchant
+	const cs = 92                                  // CurrentScore offset
+	b[17] = merchant                               // STRUCT_MOB.Merchant: protection (issue #529)
+	b[cs+12] = merchant                            // CurrentScore.Merchant, as real shop templates carry
 	binary.LittleEndian.PutUint32(b[cs+16:], 5000) // MaxHp
 	binary.LittleEndian.PutUint32(b[cs+24:], hp)   // Hp
 	return b
