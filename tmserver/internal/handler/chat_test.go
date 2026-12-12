@@ -912,3 +912,49 @@ func TestCommandKefra(t *testing.T) {
 		})
 	}
 }
+
+// TestCommandKingByClan pins issue #538 (RV-03a..d): without a kingdom cape the
+// legacy routes /kingdom and /king by MOB.Clan 7/8
+// (_MSG_MessageWhisper.cpp:869-897); a kingdom cape still decides (issue #208).
+func TestCommandKingByClan(t *testing.T) {
+	tests := []struct {
+		name string
+		cmd  string
+		clan uint8
+		cape int16
+		want [2]int16
+	}{
+		{"kingdom clan 7", "kingdom", clanHekalotia, 0, kingdomDestHekalotia},
+		{"kingdom clan 8", "kingdom", clanAkelonia, 0, kingdomDestAkelonia},
+		{"king clan 7", "king", clanHekalotia, 0, kingDestHekalotia},
+		{"king clan 8", "king", clanAkelonia, 0, kingDestAkelonia},
+		{"reino clan 7 white cape", "reino", clanHekalotia, capaBrancaDoMonstroIndex, kingdomDestHekalotia},
+		{"kingdom clan 7 akelonia cape", "kingdom", clanHekalotia, 546, kingdomDestAkelonia},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			db := newDB()
+			db.loads = map[int64]world.CharacterState{
+				7: {Slot: 0, Name: "Hero", X: 5, Y: 5, HP: 1000, MaxHP: 1000, Clan: tc.clan,
+					Equip: [world.MaxEquip]world.Item{reinoCapeSlot: {Index: tc.cape}}},
+			}
+			addr, stop, _ := startServerClock(t, db)
+			defer stop()
+			a := enterWorldAs(t, addr, "tester")
+			defer a.Close()
+
+			whisperFrame(t, a, tc.cmd, "")
+			ty, payload, ok := readMaybe(t, a)
+			if !ok || ty != protocol.MsgAction {
+				t.Fatalf("got %#x ok=%v, want MsgAction (teleport)", ty, ok)
+			}
+			var body protocol.MsgActionBody
+			if err := body.Decode(payload); err != nil {
+				t.Fatalf("decode MsgAction: %v", err)
+			}
+			if body.TargetX != tc.want[0] || body.TargetY != tc.want[1] {
+				t.Errorf("/%s target = %d,%d, want %d,%d", tc.cmd, body.TargetX, body.TargetY, tc.want[0], tc.want[1])
+			}
+		})
+	}
+}

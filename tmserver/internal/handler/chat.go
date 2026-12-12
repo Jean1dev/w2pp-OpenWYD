@@ -422,14 +422,16 @@ func (d *Dispatcher) runCommand(w *world.World, s *world.Session, name string, a
 	return false
 }
 
-// teleportKing routes /rei and /king by the equipped cape. Neutral cape states
-// are handled no-ops because the legacy /king command has no neutral destination.
+// teleportKing routes /rei and /king by kingdom: a kingdom cape in Equip[15]
+// decides (issue #208), else the character Clan 7/8 the legacy reads
+// (_MSG_MessageWhisper.cpp:25,885-897, issue #538). Neither is a handled no-op:
+// the legacy /king has no neutral destination.
 func (d *Dispatcher) teleportKing(w *world.World, s *world.Session) {
 	e := w.Entity(s.Conn)
 	if e == nil {
 		return
 	}
-	switch kingClanFromCape(0, e.Equip[reinoCapeSlot].Index) {
+	switch kingClanFromCape(e.Clan, e.Equip[reinoCapeSlot].Index) {
 	case clanHekalotia:
 		d.doTeleport(w, s, kingDestHekalotia[0], kingDestHekalotia[1])
 	case clanAkelonia:
@@ -437,15 +439,16 @@ func (d *Dispatcher) teleportKing(w *world.World, s *world.Session) {
 	}
 }
 
-// teleportKingdom routes /reino and /kingdom by the equipped cape. Kingdom
-// capes land by their commerce NPCs; neutral cape states land between kingdoms.
+// teleportKingdom routes /reino and /kingdom like teleportKing (cape, then the
+// Clan 7/8 of _MSG_MessageWhisper.cpp:869-879, issue #538). Kingdoms land by
+// their commerce NPCs; everyone else lands between kingdoms.
 func (d *Dispatcher) teleportKingdom(w *world.World, s *world.Session) {
 	e := w.Entity(s.Conn)
 	if e == nil {
 		return
 	}
 	dest := kingdomDestNeutral
-	switch kingClanFromCape(0, e.Equip[reinoCapeSlot].Index) {
+	switch kingClanFromCape(e.Clan, e.Equip[reinoCapeSlot].Index) {
 	case clanHekalotia:
 		dest = kingdomDestHekalotia
 	case clanAkelonia:
