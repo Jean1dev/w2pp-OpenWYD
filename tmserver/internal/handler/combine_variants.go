@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"fmt"
+
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/combine"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/level"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
@@ -12,6 +14,20 @@ const (
 	ailynCost int32 = 50_000_000
 	tinyCost  int32 = 100_000_000
 )
+
+// Language.txt lines the combine NPCs say on a refusal, in the table's
+// Windows-1252 bytes (issue #535).
+const (
+	msgDCost            = "Voc\xea precisa de %d Gold."               // _DN_D_Cost (204)
+	msgWrongCombination = "H\xe1 algo de errado na combina\xe7\xe3o." // _NN_Wrong_Combination (271)
+)
+
+// refuseCombine is the legacy refusal pair: the SendClientMessage text, then
+// MSG_CombineComplete 0. Gold and items are left untouched.
+func (d *Dispatcher) refuseCombine(w *world.World, s *world.Session, text string) {
+	d.sendClientMessage(w, s, text)
+	sendCombineComplete(w, s, combineInvalid)
+}
 
 func (d *Dispatcher) variantInputs(w *world.World, s *world.Session, payload []byte) (*world.Entity, [protocol.MaxCombine]world.Item, [protocol.MaxCombine]int, []int, bool) {
 	e := w.Entity(s.Conn)
@@ -42,12 +58,12 @@ func (d *Dispatcher) combineItemAilyn(w *world.World, s *world.Session, _ protoc
 		return
 	}
 	if e.Coin < ailynCost {
-		sendCombineComplete(w, s, combineInvalid)
+		d.refuseCombine(w, s, fmt.Sprintf(msgDCost, ailynCost))
 		return
 	}
 	rate := combine.MatchAilyn(d.combineCatalog, it[:], d.compRate.ChanceBase("Ailyn"))
 	if rate == 0 {
-		sendCombineComplete(w, s, combineInvalid)
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 	consumePositions(w, s, e, sl, active, func(i int) bool { return i < 2 })
@@ -76,12 +92,14 @@ func (d *Dispatcher) combineItemTiny(w *world.World, s *world.Session, _ protoco
 		return
 	}
 	if e.Coin < tinyCost {
-		sendCombineComplete(w, s, combineInvalid)
+		// The legacy says _NN_Wrong_Combination here, not _DN_D_Cost
+		// (_MSG_CombineItemTiny.cpp:46-50).
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 	rate := combine.MatchTiny(d.combineCatalog, it[:], d.compRate.ChanceBase("Tiny"))
 	if rate == 0 {
-		sendCombineComplete(w, s, combineInvalid)
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 	consumePositions(w, s, e, sl, active, func(i int) bool { return i < 2 })
@@ -110,7 +128,7 @@ func (d *Dispatcher) combineItemAgatha(w *world.World, s *world.Session, _ proto
 	}
 	rate := combine.MatchAgatha(d.combineCatalog, it[:], d.compRate.ChanceBase("Agatha"))
 	if rate == 0 {
-		sendCombineComplete(w, s, combineInvalid)
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 	consumePositions(w, s, e, sl, active, func(i int) bool { return i == 1 })
@@ -134,7 +152,7 @@ func (d *Dispatcher) combineItemShany(w *world.World, s *world.Session, _ protoc
 		return
 	}
 	if e.ClassMaster == classMasterMortal || (e.ClassMaster == classMasterArch && e.Level < 355) || !combine.MatchShany(it[:]) {
-		sendCombineComplete(w, s, combineInvalid)
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 	consumePositions(w, s, e, sl, active, nil)

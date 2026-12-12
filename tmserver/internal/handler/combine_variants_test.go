@@ -158,6 +158,7 @@ func TestIssue269AilynRejectsInvalidRecipeWithoutCharging(t *testing.T) {
 	// Esmeralda matches the live slot but not this grade-5 recipe, so validation
 	// must reject before any item or gold is consumed.
 	sendAilynCombine(t, c, 2442)
+	expectPanel(t, c, msgWrongCombination) // _MSG_CombineItemAilyn.cpp:59 (issue #535)
 	if got := parmOf(t, expect(t, c, protocol.MsgCombineComplete)); got != combineInvalid {
 		t.Fatalf("CombineComplete parm = %d, want invalid(0)", got)
 	}
@@ -199,5 +200,52 @@ func TestEhreBlessedRateTiers(t *testing.T) {
 		if got := ehreBlessedRate(tc.lvl, 7); got != tc.want {
 			t.Errorf("ehreBlessedRate(%d) = %d, want %d", tc.lvl, got, tc.want)
 		}
+	}
+}
+
+// TestCombineRefusalTexts pins issue #535: each refusal of these NPCs says the
+// legacy line (SendClientMessage) before MSG_CombineComplete 0, and charges
+// nothing. The Ailyn inputs are reused: they fail every other NPC's recipe.
+func TestCombineRefusalTexts(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ty   protocol.Type
+		coin int32
+		want string
+	}{
+		// _MSG_CombineItemAilyn.cpp:46-52: sprintf(_DN_D_Cost, 50000000).
+		{"ailyn gold", protocol.MsgCombineItemAilyn, ailynCost - 1, "Voc\xea precisa de 50000000 Gold."},
+		// _MSG_CombineItemTiny.cpp:46-50: the gold refusal reuses _NN_Wrong_Combination.
+		{"tiny gold", protocol.MsgCombineItemTiny, tinyCost - 1, msgWrongCombination},
+		{"tiny recipe", protocol.MsgCombineItemTiny, tinyCost, msgWrongCombination},
+		{"agatha recipe", protocol.MsgCombineItemAgatha, 0, msgWrongCombination}, // :47-52
+		{"shany recipe", protocol.MsgCombineItemShany, 0, msgWrongCombination},   // :54-58
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			addr, stop := startServerAilyn(t, tc.coin, true)
+			defer stop()
+			c := enterWorld(t, addr)
+			defer c.Close()
+
+			var body protocol.MsgCombineItemBody
+			for i := 0; i < 7; i++ {
+				body.InvenPos[i] = uint8(i)
+			}
+			body.Item[0] = protocol.WireItem{Index: aylinTarget, Effects: [3]protocol.WireEffect{{Effect: efSanc, Value: 9}, {Effect: efDamage, Value: 11}}}
+			body.Item[1] = protocol.WireItem{Index: aylinTarget, Effects: [3]protocol.WireEffect{{Effect: efSanc, Value: 9}, {Effect: efDamage, Value: 22}}}
+			body.Item[2] = protocol.WireItem{Index: itemPedraDoSabio}
+			for i := 3; i < 7; i++ {
+				body.Item[i] = protocol.WireItem{Index: anctDiamond}
+			}
+			send(t, c, tc.ty, body.Encode())
+
+			expectPanel(t, c, tc.want)
+			if got := parmOf(t, expect(t, c, protocol.MsgCombineComplete)); got != combineInvalid {
+				t.Fatalf("CombineComplete parm = %d, want invalid(0)", got)
+			}
+			if ty, _, ok := readMaybe(t, c); ok {
+				t.Fatalf("refusal emitted unexpected packet %#x; items or gold may have changed", ty)
+			}
+		})
 	}
 }
