@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -18,6 +19,14 @@ const (
 	guildSubCost     = 100_000_000
 	guildLeaderLevel = 9
 	guildNameMaxLen  = 16
+)
+
+// /create refusal panels (Release/TMsrv/run/Language.txt), in the table's
+// Windows-1252 bytes (_MSG_MessageWhisper.cpp:203,211,220; issue #546).
+const (
+	guildCreateClan = "Voc\xea Ter\xe1 que pertencer a um dos Reinos para poder criar guilda!" // _NN_GUILDCREATECLAN (535)
+	noTownspeople   = "Voc\xea n\xe3o possui cidadania."                                       // _DN_NO_TOWNSPEOPLE (513)
+	guildCreateWeek = "N\xe3o \xe9 permitido criar guilda aos domingos!"                       // _NN_GUILDCREATEWEEK (549)
 )
 
 // inviteGuild handles _MSG_InviteGuild (0x03D5, MSG_STANDARDPARM2:
@@ -42,14 +51,17 @@ func (d *Dispatcher) inviteGuild(w *world.World, s *world.Session, _ protocol.He
 	if inviteType != 0 && e.GuildLevel != guildLeaderLevel {
 		return
 	}
-	if d.gameNow().Weekday() == time.Sunday {
-		return
-	}
 	other, te := w.Session(target), w.Entity(target)
 	if other == nil || other.Mode != world.UserPlay || te == nil {
 		return
 	}
 	if te.Guild != 0 || te.Clan != e.Clan {
+		return
+	}
+	// The Sunday gate runs after the target checks, as in _MSG_InviteGuild.cpp:36-61,
+	// and tells the inviter why (_NN_NotEquip_Saturday, issue #546).
+	if d.gameNow().Weekday() == time.Sunday {
+		d.sendClientMessage(w, s, kingdomExitWeekend)
 		return
 	}
 	cost := int32(guildInviteCost)
@@ -78,13 +90,25 @@ func (d *Dispatcher) createGuild(w *world.World, s *world.Session, args []byte) 
 		return
 	}
 	name := strings.TrimSpace(cstr(args))
-	if !validGuildName(name) || e.Guild != 0 || e.Coin < guildCreateCost || (e.Clan != 7 && e.Clan != 8) || e.Citizen == 0 {
-		if e.Coin < guildCreateCost {
-			d.notify(w, s, NoticeNotEnoughCoin)
-		}
+	// Refusals in the order of _MSG_MessageWhisper.cpp:189-222, each with its
+	// Language.txt panel (issue #546). validGuildName stands in for the
+	// legacy's empty-name check and stays silent like it.
+	switch {
+	case !validGuildName(name):
 		return
-	}
-	if d.gameNow().Weekday() == time.Sunday {
+	case e.Coin < guildCreateCost:
+		d.sendClientMessage(w, s, fmt.Sprintf(msgDCost, guildCreateCost))
+		return
+	case e.Guild != 0:
+		return
+	case e.Clan != 7 && e.Clan != 8:
+		d.sendClientMessage(w, s, guildCreateClan)
+		return
+	case e.Citizen == 0:
+		d.sendClientMessage(w, s, noTownspeople)
+		return
+	case d.gameNow().Weekday() == time.Sunday:
+		d.sendClientMessage(w, s, guildCreateWeek)
 		return
 	}
 	accountID, slot, charName, clan, citizen, serverIndex := s.AccountID, s.Slot, e.Name, e.Clan, e.Citizen, d.serverIndex
