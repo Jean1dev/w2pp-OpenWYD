@@ -6,11 +6,10 @@ import (
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
-// partyDif is the max level difference allowed in a party (PARTY_DIF).
-//
-// UNVERIFIED: the value (100 here, 200 per the _NN_Party_Level_Limit text) is
-// tracked in #469.
-const partyDif = 100
+// partyDif is the max level difference allowed in a party: PARTY_DIF = 200
+// (Server.cpp:51, `partydif 200` in Release/TMsrv/run/gameconfig.txt:30), the
+// same 200 the _NN_Party_Level_Limit text tells the player (issue #543).
+const partyDif = 200
 
 // Legacy party refusal panels (Release/TMsrv/run/Language.txt), in the table's
 // Windows-1252 bytes, sent through sendClientMessage like the SendClientMessage
