@@ -16,10 +16,11 @@ import (
 
 // fakeStore is an in-memory Store for unit tests (no PostgreSQL).
 type fakeStore struct {
-	byName  map[string]store.AccountAuth
-	saveErr error // returned by SaveAccount instead of inserting
-	saved   []domain.Account
-	nextID  int64
+	byName    map[string]store.AccountAuth
+	saveErr   error // returned by SaveAccount instead of inserting
+	updateErr error // returned by UpdatePassHash
+	saved     []domain.Account
+	nextID    int64
 
 	issue      store.PlayCodeIssue // IssuePlayCode result
 	issueErr   error
@@ -39,6 +40,29 @@ func (f *fakeStore) AccountByName(_ context.Context, name string) (store.Account
 		return store.AccountAuth{}, store.ErrNotFound
 	}
 	return a, nil
+}
+
+func (f *fakeStore) AccountAuthByID(_ context.Context, id int64) (store.AccountAuth, error) {
+	for _, a := range f.byName {
+		if a.ID == id {
+			return a, nil
+		}
+	}
+	return store.AccountAuth{}, store.ErrNotFound
+}
+
+func (f *fakeStore) UpdatePassHash(_ context.Context, id int64, passHash string) error {
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	for n, a := range f.byName {
+		if a.ID == id {
+			a.PassHash = passHash
+			f.byName[n] = a
+			return nil
+		}
+	}
+	return store.ErrNotFound
 }
 
 func (f *fakeStore) SaveAccount(_ context.Context, acc domain.Account) (int64, error) {
@@ -175,6 +199,62 @@ func TestIssuePlayCode(t *testing.T) {
 			res, _, code, err := New(tc.store).IssuePlayCode(context.Background(), 7)
 			if res != tc.want || (err != nil) != tc.err || code != "" {
 				t.Fatalf("got %v code=%q err=%v; want %v err=%v", res, code, err, tc.want, tc.err)
+			}
+		})
+	}
+}
+
+func TestChangePassword(t *testing.T) {
+	const old = "old secret"
+	hash, err := secret.HashSecret(old)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	newStore := func() *fakeStore {
+		return &fakeStore{byName: map[string]store.AccountAuth{
+			"alice":  {ID: 1, PassHash: hash},
+			"banned": {ID: 2, PassHash: hash, IsBlocked: true},
+		}}
+	}
+
+	cases := []struct {
+		name         string
+		id           int64
+		current, new string
+		updateErr    error
+		want         ChangePasswordResult
+		wantErr      bool
+		wantStored   bool
+	}{
+		{name: "ok", id: 1, current: old, new: "brand new", want: ChangePasswordOK, wantStored: true},
+		{name: "wrong current", id: 1, current: "nope", new: "brand new", want: ChangePasswordWrongPassword},
+		{name: "too short", id: 1, current: old, new: "no", want: ChangePasswordInvalid},
+		{name: "same as current", id: 1, current: old, new: old, want: ChangePasswordInvalid},
+		{name: "no account", id: 99, current: old, new: "brand new", want: ChangePasswordNoAccount},
+		{name: "blocked", id: 2, current: old, new: "brand new", want: ChangePasswordBlocked},
+		{name: "infra error", id: 1, current: old, new: "brand new", updateErr: errors.New("boom"), wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := newStore()
+			fs.updateErr = tc.updateErr
+			res, err := New(fs).ChangePassword(context.Background(), tc.id, tc.current, tc.new)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
+			}
+			if !tc.wantErr && res != tc.want {
+				t.Fatalf("result = %v, want %v", res, tc.want)
+			}
+			stored := fs.byName["alice"].PassHash
+			if tc.wantStored {
+				if stored == hash || stored == tc.new {
+					t.Fatalf("hash not replaced with an argon2id hash: %q", stored)
+				}
+				if ok, _ := secret.VerifySecret(tc.new, stored); !ok {
+					t.Fatal("stored hash does not verify the new password")
+				}
+			} else if stored != hash {
+				t.Fatal("password changed on a refused request")
 			}
 		})
 	}

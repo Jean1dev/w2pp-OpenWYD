@@ -66,6 +66,20 @@ func (s *Store) AccountAuthByID(ctx context.Context, id int64) (AccountAuth, err
 	return a, nil
 }
 
+// UpdatePassHash replaces the account's argon2id password hash. Returns
+// ErrNotFound when the account does not exist. The caller must have verified the
+// current password first.
+func (s *Store) UpdatePassHash(ctx context.Context, id int64, passHash string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE account SET pass_hash = $2 WHERE id = $1`, id, passHash)
+	if err != nil {
+		return fmt.Errorf("store: update pass hash %d: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // PinHashByID returns the account's stored argon2id PIN hash. An empty string
 // means no PIN has been set yet (the column default). Returns ErrNotFound when the
 // account does not exist.

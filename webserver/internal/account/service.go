@@ -24,6 +24,8 @@ import (
 // Kept as an interface so the service is unit-testable without a live database.
 type Store interface {
 	AccountByName(ctx context.Context, name string) (store.AccountAuth, error)
+	AccountAuthByID(ctx context.Context, id int64) (store.AccountAuth, error)
+	UpdatePassHash(ctx context.Context, id int64, passHash string) error
 	SaveAccount(ctx context.Context, acc domain.Account) (int64, error)
 	IssuePlayCode(ctx context.Context, accountID int64, codeHash []byte, expiresAt time.Time) (store.PlayCodeIssue, error)
 }
@@ -121,6 +123,61 @@ func (s *Service) Verify(ctx context.Context, name, password string) (ok bool, a
 		return false, 0, false, "", nil
 	}
 	return true, auth.ID, auth.IsBlocked, auth.Role, nil
+}
+
+// ChangePasswordResult is the business outcome of ChangePassword.
+type ChangePasswordResult int
+
+const (
+	// ChangePasswordOK means the new hash was stored.
+	ChangePasswordOK ChangePasswordResult = iota
+	// ChangePasswordWrongPassword means the current password did not match.
+	ChangePasswordWrongPassword
+	// ChangePasswordInvalid means the new password is too short or unchanged.
+	ChangePasswordInvalid
+	// ChangePasswordNoAccount means no account has that id.
+	ChangePasswordNoAccount
+	// ChangePasswordBlocked means the account is blocked; nothing was changed.
+	ChangePasswordBlocked
+)
+
+// ChangePassword replaces the account's password after re-verifying the current
+// one, so a hijacked session cookie alone cannot take over the account. Only the
+// argon2id hash is stored (never plaintext). The same hash is used by the game
+// login, so the new password applies in-game too. Business refusals are results,
+// not errors — error is reserved for infrastructure failures.
+func (s *Service) ChangePassword(ctx context.Context, accountID int64, current, next string) (ChangePasswordResult, error) {
+	auth, err := s.store.AccountAuthByID(ctx, accountID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ChangePasswordNoAccount, nil
+	}
+	if err != nil {
+		return ChangePasswordNoAccount, fmt.Errorf("account: lookup id %d: %w", accountID, err)
+	}
+	if auth.IsBlocked {
+		return ChangePasswordBlocked, nil
+	}
+	match, err := secret.VerifySecret(current, auth.PassHash)
+	if err != nil {
+		return ChangePasswordNoAccount, fmt.Errorf("account: verify password: %w", err)
+	}
+	if !match {
+		return ChangePasswordWrongPassword, nil
+	}
+	if len(next) < minPassLen || next == current {
+		return ChangePasswordInvalid, nil
+	}
+	passHash, err := secret.HashSecret(next)
+	if err != nil {
+		return ChangePasswordNoAccount, fmt.Errorf("account: hash password: %w", err)
+	}
+	if err := s.store.UpdatePassHash(ctx, accountID, passHash); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ChangePasswordNoAccount, nil
+		}
+		return ChangePasswordNoAccount, fmt.Errorf("account: update password %d: %w", accountID, err)
+	}
+	return ChangePasswordOK, nil
 }
 
 // PlayCodeResult is the business outcome of IssuePlayCode.

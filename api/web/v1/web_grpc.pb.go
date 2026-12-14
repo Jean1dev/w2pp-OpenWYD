@@ -31,6 +31,7 @@ const (
 	AccountWebService_CreateAccount_FullMethodName     = "/web.v1.AccountWebService/CreateAccount"
 	AccountWebService_VerifyCredentials_FullMethodName = "/web.v1.AccountWebService/VerifyCredentials"
 	AccountWebService_IssuePlayCode_FullMethodName     = "/web.v1.AccountWebService/IssuePlayCode"
+	AccountWebService_ChangePassword_FullMethodName    = "/web.v1.AccountWebService/ChangePassword"
 )
 
 // AccountWebServiceClient is the client API for AccountWebService service.
@@ -51,6 +52,9 @@ type AccountWebServiceClient interface {
 	// password field (web client ADR 017). The caller proves it is the portal
 	// with an HMAC assertion; the account id is never trusted on its own.
 	IssuePlayCode(ctx context.Context, in *IssuePlayCodeRequest, opts ...grpc.CallOption) (*IssuePlayCodeResponse, error)
+	// ChangePassword replaces the caller's password after re-verifying the
+	// current one. account_id comes from the BFF session cookie, never the browser.
+	ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error)
 }
 
 type accountWebServiceClient struct {
@@ -91,6 +95,16 @@ func (c *accountWebServiceClient) IssuePlayCode(ctx context.Context, in *IssuePl
 	return out, nil
 }
 
+func (c *accountWebServiceClient) ChangePassword(ctx context.Context, in *ChangePasswordRequest, opts ...grpc.CallOption) (*ChangePasswordResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ChangePasswordResponse)
+	err := c.cc.Invoke(ctx, AccountWebService_ChangePassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountWebServiceServer is the server API for AccountWebService service.
 // All implementations must embed UnimplementedAccountWebServiceServer
 // for forward compatibility.
@@ -109,6 +123,9 @@ type AccountWebServiceServer interface {
 	// password field (web client ADR 017). The caller proves it is the portal
 	// with an HMAC assertion; the account id is never trusted on its own.
 	IssuePlayCode(context.Context, *IssuePlayCodeRequest) (*IssuePlayCodeResponse, error)
+	// ChangePassword replaces the caller's password after re-verifying the
+	// current one. account_id comes from the BFF session cookie, never the browser.
+	ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error)
 	mustEmbedUnimplementedAccountWebServiceServer()
 }
 
@@ -127,6 +144,9 @@ func (UnimplementedAccountWebServiceServer) VerifyCredentials(context.Context, *
 }
 func (UnimplementedAccountWebServiceServer) IssuePlayCode(context.Context, *IssuePlayCodeRequest) (*IssuePlayCodeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method IssuePlayCode not implemented")
+}
+func (UnimplementedAccountWebServiceServer) ChangePassword(context.Context, *ChangePasswordRequest) (*ChangePasswordResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ChangePassword not implemented")
 }
 func (UnimplementedAccountWebServiceServer) mustEmbedUnimplementedAccountWebServiceServer() {}
 func (UnimplementedAccountWebServiceServer) testEmbeddedByValue()                           {}
@@ -203,6 +223,24 @@ func _AccountWebService_IssuePlayCode_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountWebService_ChangePassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ChangePasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountWebServiceServer).ChangePassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountWebService_ChangePassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountWebServiceServer).ChangePassword(ctx, req.(*ChangePasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountWebService_ServiceDesc is the grpc.ServiceDesc for AccountWebService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -221,6 +259,10 @@ var AccountWebService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IssuePlayCode",
 			Handler:    _AccountWebService_IssuePlayCode_Handler,
+		},
+		{
+			MethodName: "ChangePassword",
+			Handler:    _AccountWebService_ChangePassword_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
