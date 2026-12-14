@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/content"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
@@ -334,7 +333,7 @@ func TestSellPotionRefused(t *testing.T) {
 			db.loadResult = st
 			cfg := Config{ItemPrices: map[int]int32{400: 400}}
 			if tt.vol != 0 {
-				cfg.ItemEffects = map[int][]content.BaseEffect{400: {{Eff: efVolatile, Val: tt.vol}}}
+				cfg.ItemVolatiles = map[int]int{400: int(tt.vol)} // the real path (issue #542)
 			}
 			addr, stop := startServerShopCfg(t, db, cfg, shopNPC{merchant: 1, x: 5, y: 5, grid: 16})
 			defer stop()

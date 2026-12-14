@@ -167,7 +167,9 @@ func TestCombineInvalidRecipe(t *testing.T) {
 	defer c.Close()
 
 	combineFrame(t, c)
-	// Invalid recipe ⇒ CombineComplete(0) is the FIRST frame (inputs NOT consumed).
+	// Invalid recipe ⇒ the _NN_Wrong_Combination panel, then CombineComplete(0),
+	// with no SendItem between them (inputs NOT consumed; issue #544).
+	expectPanel(t, c, msgWrongCombination)
 	ty, p, ok := readMaybe(t, c)
 	if !ok || ty != protocol.MsgCombineComplete {
 		t.Fatalf("got %#x ok=%v, want CombineComplete with no prior SendItem", ty, ok)

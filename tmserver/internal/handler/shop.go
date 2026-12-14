@@ -203,8 +203,10 @@ func (d *Dispatcher) sell(w *world.World, s *world.Session, _ protocol.Header, p
 		return
 	}
 	// Consumables (EF_VOLATILE 1: the potions) are never bought back by an NPC
-	// (_MSG_Sell.cpp:134-140).
-	if d.itemAbility(*item, efVolatile) == 1 {
+	// (_MSG_Sell.cpp:134-140). Read from itemVolatiles, not itemAbility: the
+	// catalog's BaseEffects only keeps the efName score effects, so EF_VOLATILE
+	// never reaches itemEffects and the refusal never fired (issue #542).
+	if d.itemVolatiles[int(item.Index)] == 1 {
 		d.sendClientMessage(w, s, cantSellPotion)
 		return
 	}

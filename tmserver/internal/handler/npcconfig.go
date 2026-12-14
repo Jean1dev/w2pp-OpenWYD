@@ -171,6 +171,10 @@ func (d *Dispatcher) applyNPCConfig(w *world.World, snap npccfg.Snapshot, reveal
 			}
 			w.ClearGenerator(def.GeneratorIndex)
 			if !def.Enabled {
+				// A disabled content block is a moderator decision, but it is the
+				// one way an NPCGener.txt merchant vanishes without any other log
+				// line (issue #534), so name it.
+				d.log.Info("npc content generator disabled - not spawned", "slug", def.Slug, "index", def.GeneratorIndex)
 				g.LeaderTmpl = nil
 				g.FollowerTmpl = nil
 				continue

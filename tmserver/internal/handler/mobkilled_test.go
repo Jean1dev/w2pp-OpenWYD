@@ -655,3 +655,51 @@ func TestGrantExpTrainingField(t *testing.T) {
 		})
 	}
 }
+
+// TestBabyMountLevelUpSendsLegacyText is issue #545: a cria that levels up by a
+// kill tells its summoner with the _NN_Mount_Level panel (MobKilled.cpp:312),
+// not a MessageBoxOk with the port's local notice code.
+func TestBabyMountLevelUpSendsLegacyText(t *testing.T) {
+	addr, stop, d, w := startServerWeather(t, newDB(), nil)
+	defer stop()
+	c := enterWorld(t, addr)
+	defer c.Close()
+
+	runInLoop(t, w, func() {
+		var owner *world.Entity
+		w.ForEachPlayer(func(_ *world.Session, e *world.Entity) { owner = e })
+		mount := babyMountItem(2330, 80)
+		mount.Effects[1].Effect = 5
+		mount.Effects[2].Value = 29 // one kill short of level 6
+		owner.Equip[mountEquipSlot] = mount
+		killer := &world.Entity{
+			ID:          world.MaxUser,
+			Clan:        summonClan,
+			Summoner:    owner.ID,
+			EquipVisual: [world.MaxEquip]uint16{babyMountFaceLo},
+		}
+		d.growBabyMountOnKill(w, killer, &world.Entity{ID: world.MaxUser + 1, Level: 6})
+	})
+
+	panel := false
+	for {
+		h, p, ok := readMaybeHeader(t, c)
+		if !ok {
+			t.Fatal("stream went quiet before the mount SendItem")
+		}
+		switch h.Type {
+		case protocol.MsgMessageBoxOk:
+			t.Fatalf("got MessageBoxOk %v, want the _NN_Mount_Level panel", p)
+		case protocol.MsgMessagePanel:
+			if got := cstr(p); got != mountLevel {
+				t.Fatalf("panel = %q, want %q", got, mountLevel)
+			}
+			panel = true
+		case protocol.MsgSendItem:
+			if !panel {
+				t.Fatal("mount SendItem arrived before the _NN_Mount_Level panel")
+			}
+			return
+		}
+	}
+}

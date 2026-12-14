@@ -119,8 +119,9 @@ func (d *Dispatcher) combineItem(w *world.World, s *world.Session, h protocol.He
 		rate = fam.Rate(items)
 	}
 	if rate == 0 {
-		// _NN_Wrong_Combination — inputs are NOT consumed.
-		sendCombineComplete(w, s, combineInvalid)
+		// _NN_Wrong_Combination panel, then CombineComplete 0; inputs are NOT
+		// consumed (_MSG_CombineItem.cpp:46-52, issue #544).
+		d.refuseCombine(w, s, msgWrongCombination)
 		return
 	}
 

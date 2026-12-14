@@ -22,9 +22,14 @@ func TestPartyLevelGates(t *testing.T) {
 		wantInvite     bool
 		wantAccept     bool
 	}{
-		// PT-02: a Celestial 11 reads as 210 against a Mortal 10.
-		{"mortal leader, celestial member", mortal(10), celestial(11), false, false},
-		{"celestial leader, mortal member far below", celestial(10), mortal(10), false, false},
+		// PT-02: a Celestial 10 reads as 209 against a Mortal 10 and still fits
+		// the PARTY_DIF 200 window; a Celestial 11 reads as 210 and does not.
+		{"mortal leader, celestial 10 member", mortal(10), celestial(10), true, true},
+		{"mortal leader, celestial 11 member", mortal(10), celestial(11), false, false},
+		// PT-08 (issue #543): a Celestial 10 leader (209, 210 at the accept)
+		// takes a Mortal 10 — the legacy passes both the invite and the accept.
+		{"celestial leader, mortal 10 member", celestial(10), mortal(10), true, true},
+		{"celestial leader, mortal below the floor", celestial(10), mortal(10 + level.MaxCLevel - partyDif - 1), false, false},
 		// PT-08: the invite passes at leader+MAX_CLEVEL, the accept fails at
 		// leader+MAX_CLEVEL+1 — the lowest level the invite lets through.
 		{"celestial leader, mortal at the invite floor", celestial(10), mortal(10 + level.MaxCLevel - partyDif), true, false},
