@@ -24,6 +24,10 @@ const (
 	motionLevelUpParm = 3
 )
 
+// mountLevel is _NN_Mount_Level (263, Release/TMsrv/run/Language.txt): the
+// panel MobKilled.cpp:312 sends the summoner when the cria levels up.
+const mountLevel = "Sua montaria cresceu."
+
 // babyMountLevelCap is the mount-growth ceiling from MobKilled.cpp:296.
 const (
 	babyMountGrowthHi = 2390
@@ -174,7 +178,7 @@ func (d *Dispatcher) growBabyMountOnKill(w *world.World, killer, mob *world.Enti
 	}
 	if s := w.Session(owner.ID); s != nil {
 		if leveled {
-			d.notify(w, s, NoticeMountLevel)
+			d.sendClientMessage(w, s, mountLevel) // issue #545
 		}
 		d.sendSlot(w, s, world.ItemPlaceEquip, mountEquipSlot, *mount)
 	}
