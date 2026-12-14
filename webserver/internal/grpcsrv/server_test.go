@@ -28,6 +28,15 @@ type fakeAccounts struct {
 	issueCode string
 	issueErr  error
 	issuedFor int64
+
+	changeRes account.ChangePasswordResult
+	changeErr error
+	changedID int64
+}
+
+func (f *fakeAccounts) ChangePassword(_ context.Context, accountID int64, _, _ string) (account.ChangePasswordResult, error) {
+	f.changedID = accountID
+	return f.changeRes, f.changeErr
 }
 
 func (f *fakeAccounts) IssuePlayCode(_ context.Context, accountID int64) (account.PlayCodeResult, string, string, error) {
@@ -140,5 +149,31 @@ func TestIssuePlayCode(t *testing.T) {
 	s = New(&fakeAccounts{issueErr: errors.New("db down")}).WithPlayCodes(playcode.NewVerifier(playCodeSecret))
 	if _, err := s.IssuePlayCode(ctx, &webv1.IssuePlayCodeRequest{Assertion: assertion("7")}); err == nil {
 		t.Fatal("infra error was swallowed")
+	}
+}
+
+func TestChangePasswordMapping(t *testing.T) {
+	cases := []struct {
+		res  account.ChangePasswordResult
+		want webv1.ChangePasswordResult
+	}{
+		{account.ChangePasswordOK, webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_OK},
+		{account.ChangePasswordWrongPassword, webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_WRONG_PASSWORD},
+		{account.ChangePasswordInvalid, webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_INVALID},
+		{account.ChangePasswordNoAccount, webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_NO_ACCOUNT},
+		{account.ChangePasswordBlocked, webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_BLOCKED},
+	}
+	for _, tc := range cases {
+		f := &fakeAccounts{changeRes: tc.res}
+		got, err := New(f).ChangePassword(context.Background(), &webv1.ChangePasswordRequest{AccountId: 7})
+		if err != nil {
+			t.Fatalf("res %v: %v", tc.res, err)
+		}
+		if got.GetResult() != tc.want || f.changedID != 7 {
+			t.Errorf("res %v: got %v id %d, want %v id 7", tc.res, got.GetResult(), f.changedID, tc.want)
+		}
+	}
+	if _, err := New(&fakeAccounts{changeErr: errors.New("db down")}).ChangePassword(context.Background(), &webv1.ChangePasswordRequest{}); err == nil {
+		t.Fatal("infra failure must surface as an error")
 	}
 }

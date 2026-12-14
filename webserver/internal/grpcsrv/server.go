@@ -20,6 +20,7 @@ type Accounts interface {
 	Create(ctx context.Context, name, password, email string) (account.CreateResult, int64, error)
 	Verify(ctx context.Context, name, password string) (ok bool, accountID int64, blocked bool, role string, err error)
 	IssuePlayCode(ctx context.Context, accountID int64) (res account.PlayCodeResult, name, code string, err error)
+	ChangePassword(ctx context.Context, accountID int64, current, next string) (account.ChangePasswordResult, error)
 }
 
 // Server implements webv1.AccountWebServiceServer.
@@ -56,6 +57,27 @@ func (s *Server) VerifyCredentials(ctx context.Context, req *webv1.VerifyCredent
 		return nil, status.Errorf(codes.Internal, "verify credentials: %v", err)
 	}
 	return &webv1.VerifyCredentialsResponse{Ok: ok, AccountId: id, Blocked: blocked, Role: role}, nil
+}
+
+// ChangePassword replaces the caller's password after re-verifying the current
+// one. Refusals ride in the response enum; only infra failures become gRPC errors.
+func (s *Server) ChangePassword(ctx context.Context, req *webv1.ChangePasswordRequest) (*webv1.ChangePasswordResponse, error) {
+	res, err := s.accounts.ChangePassword(ctx, req.GetAccountId(), req.GetCurrentPassword(), req.GetNewPassword())
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "change password: %v", err)
+	}
+	out := webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_NO_ACCOUNT
+	switch res {
+	case account.ChangePasswordOK:
+		out = webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_OK
+	case account.ChangePasswordWrongPassword:
+		out = webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_WRONG_PASSWORD
+	case account.ChangePasswordInvalid:
+		out = webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_INVALID
+	case account.ChangePasswordBlocked:
+		out = webv1.ChangePasswordResult_CHANGE_PASSWORD_RESULT_BLOCKED
+	}
+	return &webv1.ChangePasswordResponse{Result: out}, nil
 }
 
 // IssuePlayCode returns a one-time web client login code. This service is

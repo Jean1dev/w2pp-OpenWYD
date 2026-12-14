@@ -26,6 +26,9 @@ service AccountWebService {
   // password field (web client ADR 017). The caller proves it is the portal
   // with an HMAC assertion; the account id is never trusted on its own.
   rpc IssuePlayCode(IssuePlayCodeRequest) returns (IssuePlayCodeResponse);
+  // ChangePassword replaces the caller's password after re-verifying the
+  // current one. account_id comes from the BFF session cookie, never the browser.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 }
 
 // RankingWebService exposes public ranking projections for the web front-end.
@@ -57,6 +60,27 @@ message CreateAccountRequest {
 message CreateAccountResponse {
   CreateResult result = 1;
   int64 account_id = 2; // set only when result is CREATE_RESULT_OK
+}
+
+// ChangePasswordResult is the outcome of ChangePassword. Refusals are business
+// outcomes, not gRPC errors — only infra failures surface as errors.
+enum ChangePasswordResult {
+  CHANGE_PASSWORD_RESULT_UNSPECIFIED = 0;
+  CHANGE_PASSWORD_RESULT_OK = 1;
+  CHANGE_PASSWORD_RESULT_WRONG_PASSWORD = 2; // current_password did not match
+  CHANGE_PASSWORD_RESULT_INVALID = 3;        // new password failed validation or equals the current one
+  CHANGE_PASSWORD_RESULT_NO_ACCOUNT = 4;     // no account with that id
+  CHANGE_PASSWORD_RESULT_BLOCKED = 5;        // account is blocked
+}
+
+message ChangePasswordRequest {
+  int64 account_id = 1;        // from the BFF session, never the browser
+  string current_password = 2; // plaintext over the link; verified against the stored hash
+  string new_password = 3;     // plaintext over the link; hashed before storage
+}
+
+message ChangePasswordResponse {
+  ChangePasswordResult result = 1;
 }
 
 message VerifyCredentialsRequest {
