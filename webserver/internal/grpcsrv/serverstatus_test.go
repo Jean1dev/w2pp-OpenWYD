@@ -17,7 +17,9 @@ type fakePresence struct {
 	err error
 }
 
-func (f fakePresence) ServerPresence(context.Context) (domain.ServerPresence, error) { return f.p, f.err }
+func (f fakePresence) ServerPresence(context.Context) (domain.ServerPresence, error) {
+	return f.p, f.err
+}
 
 func TestGetServerStatus(t *testing.T) {
 	ctx := context.Background()
