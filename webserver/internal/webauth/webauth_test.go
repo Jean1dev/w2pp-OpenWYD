@@ -157,7 +157,7 @@ func incoming(token string) context.Context {
 
 // call runs the unary interceptor and reports whether the handler ran and the
 // claims it saw.
-func call(g *Guard, ctx context.Context) (ran bool, seen Claims, hasClaims bool, err error) {
+func call(ctx context.Context, g *Guard) (ran bool, seen Claims, hasClaims bool, err error) {
 	_, err = g.Unary(ctx, nil, &grpc.UnaryServerInfo{FullMethod: testMethod}, func(ctx context.Context, _ any) (any, error) {
 		ran = true
 		seen, hasClaims = ClaimsFrom(ctx)
@@ -185,7 +185,7 @@ func TestUnaryModes(t *testing.T) {
 	t.Run("off passes everything without claims", func(t *testing.T) {
 		g, buf := guardAt(t, ModeOff, at)
 		for _, tok := range []string{"", forged, sign(claimsAt(t0, "0123456789abcdef-off"))} {
-			ran, _, has, err := call(g, incoming(tok))
+			ran, _, has, err := call(incoming(tok), g)
 			if !ran || has || err != nil {
 				t.Fatalf("off: ran=%v claims=%v err=%v", ran, has, err)
 			}
@@ -198,7 +198,7 @@ func TestUnaryModes(t *testing.T) {
 	for _, mode := range []Mode{ModeWarn, ModeEnforce} {
 		t.Run(mode.String()+" valid token exposes claims", func(t *testing.T) {
 			g, buf := guardAt(t, mode, at)
-			ran, c, has, err := call(g, incoming(sign(claimsAt(t0, "0123456789abcdef-"+mode.String()))))
+			ran, c, has, err := call(incoming(sign(claimsAt(t0, "0123456789abcdef-"+mode.String()))), g)
 			if !ran || !has || err != nil || c.AccountID != 7 || c.ModeratorID != 3 {
 				t.Fatalf("ran=%v claims=%+v has=%v err=%v", ran, c, has, err)
 			}
@@ -212,7 +212,7 @@ func TestUnaryModes(t *testing.T) {
 	for reason, tok := range bad {
 		t.Run("warn lets "+reason+" through and logs it", func(t *testing.T) {
 			g, buf := guardAt(t, ModeWarn, at)
-			ran, _, has, err := call(g, incoming(tok))
+			ran, _, has, err := call(incoming(tok), g)
 			if !ran || has || err != nil {
 				t.Fatalf("ran=%v claims=%v err=%v", ran, has, err)
 			}
@@ -228,7 +228,7 @@ func TestUnaryModes(t *testing.T) {
 		})
 		t.Run("enforce refuses "+reason, func(t *testing.T) {
 			g, buf := guardAt(t, ModeEnforce, at)
-			ran, _, _, err := call(g, incoming(tok))
+			ran, _, _, err := call(incoming(tok), g)
 			if ran || status.Code(err) != codes.Unauthenticated {
 				t.Fatalf("ran=%v err=%v; want Unauthenticated without running the handler", ran, err)
 			}
@@ -241,10 +241,10 @@ func TestUnaryModes(t *testing.T) {
 	t.Run("enforce refuses a replayed jti", func(t *testing.T) {
 		g, _ := guardAt(t, ModeEnforce, at)
 		tok := sign(claimsAt(t0, "0123456789abcdef-twice"))
-		if _, _, _, err := call(g, incoming(tok)); err != nil {
+		if _, _, _, err := call(incoming(tok), g); err != nil {
 			t.Fatalf("first call: %v", err)
 		}
-		if ran, _, _, err := call(g, incoming(tok)); ran || status.Code(err) != codes.Unauthenticated {
+		if ran, _, _, err := call(incoming(tok), g); ran || status.Code(err) != codes.Unauthenticated {
 			t.Fatalf("replay: ran=%v err=%v", ran, err)
 		}
 	})
