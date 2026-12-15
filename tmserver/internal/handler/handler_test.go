@@ -32,6 +32,7 @@ type fakeAccount struct {
 
 type fakeDB struct {
 	world.NopPersistence
+	castle      world.CastleQuestState // what LoadCastleQuestState returns at boot
 	accounts    map[string]*fakeAccount
 	created     int
 	archCreated int
@@ -194,7 +195,7 @@ func (f *fakeDB) SaveGuildTowerState(context.Context, world.GuildTowerState) err
 }
 
 func (f *fakeDB) LoadCastleQuestState(context.Context) (world.CastleQuestState, error) {
-	return world.CastleQuestState{}, nil
+	return f.castle, nil
 }
 
 func (f *fakeDB) SaveCastleQuestState(context.Context, world.CastleQuestState) error {

@@ -51,7 +51,7 @@ const (
 	NoticeNoEmptySlot // _NN_NoEmptySlot
 	NoticeMaxBag      // _NN_MAX_BAG: both Bolsa do Andarilho slots are already active
 
-	NoticeNoKey // _NN_No_Key: a locked gate needs a key the player doesn't hold
+	NoticeNoKey // _NN_No_Key; obsolete since issue #557 (noKey text), kept so the iota codes below do not shift
 
 	// Duel codes (issue #118). Obsolete since issue #424: the duel now sends the
 	// legacy Language.txt texts (battleInProgress, duelWinBy, duelDraw) and has no
@@ -137,6 +137,12 @@ const (
 	onlyByWaterScroll = "Requer o uso do Pergaminho da \xc1gua para entrar na Zona Elemental." // _NN_Only_By_Water_Scroll (228)
 
 	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
+
+	noKey = "Voc\xea n\xe3o possui uma chave." // _NN_No_Key (79)
+
+	// zakumQuestBy takes the running castle leader's name and the count of
+	// registered party members (CCastleZakum.cpp:115-124).
+	zakumQuestBy = "Agora %s e %d est\xe3o progredindo na quest." // _SD_Zakum_Quest_by_S_N (222)
 
 	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
 	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
