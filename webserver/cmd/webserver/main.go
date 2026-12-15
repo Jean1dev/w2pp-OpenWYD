@@ -6,6 +6,7 @@
 // Usage:
 //
 //	webserver [-addr :7600] -dsn <postgres-url> [-tls-cert … -tls-key … -tls-ca …] [-content <Release/>]
+//	          [-web-auth off|warn|enforce]
 package main
 
 import (
@@ -43,6 +44,7 @@ import (
 	"github.com/jeanluca/w2pp-openwyd/webserver/internal/npcadmin"
 	"github.com/jeanluca/w2pp-openwyd/webserver/internal/npctemplates"
 	"github.com/jeanluca/w2pp-openwyd/webserver/internal/ranking"
+	"github.com/jeanluca/w2pp-openwyd/webserver/internal/webauth"
 	"github.com/jeanluca/w2pp-openwyd/webserver/internal/worldevent"
 )
 
@@ -65,6 +67,7 @@ func run(logger *slog.Logger) error {
 	tlsCA := flag.String("tls-ca", os.Getenv("W2PP_TLS_CA"), "client CA (PEM) for mTLS")
 	contentDir := flag.String("content", os.Getenv("W2PP_CONTENT"), "path to the Release/ content tree (empty = skip; ListMerchantTemplates/ListItemCatalog return empty lists and the UI falls back to manual entry)")
 	iconManifestPath := flag.String("item-icons-manifest", os.Getenv("W2PP_ITEM_ICONS_MANIFEST"), "generated item-icon manifest (empty = fallback-only)")
+	webAuth := flag.String("web-auth", envOr("W2PP_WEB_AUTH", "off"), "caller authentication (issue #369): off, warn or enforce (or W2PP_WEB_AUTH); warn/enforce need W2PP_WEB_AUTH_SECRET")
 	flag.Parse()
 
 	if *dsn == "" {
@@ -77,6 +80,17 @@ func run(logger *slog.Logger) error {
 	playCodes := playcode.NewVerifier(playCodeSecret)
 	if playCodeSecret != "" && playCodes == nil {
 		return fmt.Errorf("W2PP_PLAY_CODE_SECRET must have at least %d characters", playcode.MinSecretLength)
+	}
+
+	// Portal assertion on every call (issue #369). Off by default; the secret
+	// comes from the environment only, like the play-code one.
+	webAuthMode, err := webauth.ParseMode(*webAuth)
+	if err != nil {
+		return err
+	}
+	guard, err := webauth.New(webAuthMode, os.Getenv("W2PP_WEB_AUTH_SECRET"), logger)
+	if err != nil {
+		return fmt.Errorf("-web-auth=%s: W2PP_WEB_AUTH_SECRET: %w", webAuthMode, err)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -95,7 +109,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	srv := grpc.NewServer(grpc.Creds(creds))
+	srv := grpc.NewServer(append([]grpc.ServerOption{grpc.Creds(creds)}, guard.ServerOptions()...)...)
 	st := store.New(pool)
 	npcAdmin := npcadmin.New(st)
 	npcAdmin.SetLogger(logger)
@@ -188,7 +202,8 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", *addr, err)
 	}
-	logger.Info("webserver serving", "addr", *addr, "mtls", *tlsCert != "", "play_codes", playCodes != nil)
+	logger.Info("webserver serving", "addr", *addr, "mtls", *tlsCert != "", "play_codes", playCodes != nil,
+		"web_auth", webAuthMode.String())
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
