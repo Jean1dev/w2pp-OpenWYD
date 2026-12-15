@@ -6,9 +6,11 @@
 > depois do #548). Também traz o PR que tratou o item e o resultado dos casos do
 > `wyd-automation-tests` no Railway.
 >
-> **Este documento não decide nada.** A coluna "Decisão do dono" fica vazia para o dono marcar
-> `reproduzir` ou `corrigir`. Um "corrigir" vira uma issue ou PR pequeno. Quando um comentário no
-> código já registra a escolha, a coluna "Go hoje" diz isso.
+> **Decisão do dono (2026-12-15):** o comportamento do Go **hoje**, como descrito na coluna
+> "Go hoje", vale para os 25 itens. O que reproduz continua reproduzindo, o que corrige continua
+> corrigido, e os não implementados e os divergentes ficam como estão. Nos casos de teste ligados a
+> esses itens, a referência passa a ser este registro, não o legado. Para rever um item, abra uma
+> issue própria e anote a nova decisão na coluna "Decisão do dono", que segue vazia até lá.
 
 ## Legenda
 
