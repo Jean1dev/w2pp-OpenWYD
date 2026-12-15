@@ -85,7 +85,7 @@ const (
 	NoticeOnlyVillage    // _NN_OnlyVillage: a shop can only open inside a village
 	NoticeNotEnoughMoney // _NN_Not_Enough_Money: buyer can't afford the item
 	NoticeCantGetMore2G  // _NN_Cant_get_more_than_2G: seller would exceed the 2G cap
-	NoticeNoSpaceToTrade // _NN_You_Have_No_Space_To_Trade: buyer inventory full
+	NoticeNoSpaceToTrade // _NN_You_Have_No_Space_To_Trade; obsolete since WebClient issue #46 (PutItem sends the noSpaceToTrade text)
 	NoticeItemSold       // _NN_ItemSold: an item left the seller's shop
 
 	// NoticeAlreadyDone (_NN_Youve_Done_It_Already) — a one-shot quest hand-in

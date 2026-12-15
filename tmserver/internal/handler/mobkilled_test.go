@@ -254,6 +254,46 @@ func TestMobKilledFullCarryLosesCommonDrop(t *testing.T) {
 	}
 }
 
+// TestMobKilledFullCarryPanel: a drop lost to a full Carry tells the player with
+// the legacy _NN_You_Have_No_Space_To_Trade panel, as PutItem does
+// (Server.cpp:1082 SendClientMessage), not with the server-local notice code 45
+// that the web client could only print as a number (WebClient issue #46).
+func TestMobKilledFullCarryPanel(t *testing.T) {
+	addr, d, w, _ := startKefraServer(t, perzenDB(0))
+	c := enterWorld(t, addr)
+	defer c.Close()
+	drainTexts(t, c)
+
+	runInLoop(t, w, func() {
+		_, e := w.SessionByName("Hero")
+		for i := 0; i < baseCarrySlots; i++ {
+			e.Carry[i] = world.Item{Index: int16(1000 + i)}
+		}
+		mob := w.Entity(w.SpawnMob(mobTemplateWithDrop(11, world.Item{Index: 777}), 6, 6))
+		d.mobKilled(w, e, mob)
+	})
+
+	var panels []string
+	for {
+		h, p, ok := readMaybeHeader(t, c)
+		if !ok {
+			break
+		}
+		switch h.Type {
+		case protocol.MsgMessageBoxOk:
+			t.Fatalf("got a MessageBoxOk notice %d, want the legacy text panel", binary.LittleEndian.Uint32(p))
+		case protocol.MsgMessagePanel:
+			if h.ID != 0 {
+				t.Fatalf("panel HEADER.ID = %d, want 0 (the client drops any other)", h.ID)
+			}
+			panels = append(panels, cstr(p))
+		}
+	}
+	if len(panels) != 1 || panels[0] != noSpaceToTrade {
+		t.Fatalf("panels = %q, want [%q]", panels, noSpaceToTrade)
+	}
+}
+
 func TestMobKilledRejectsNonDroppableCatalogEntries(t *testing.T) {
 	for _, index := range []int16{390, 454, 30000} {
 		t.Run(fmt.Sprintf("item_%d", index), func(t *testing.T) {
