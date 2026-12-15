@@ -214,8 +214,9 @@ type Dispatcher struct {
 	castleState     world.CastleQuestState       // loop-owned Castle/Zakum state cache
 	castleQuests    []content.CastleQuest
 	castleParty     [world.MaxParty + 1]int
-	guildStateLoad  bool // guild persistence boot snapshot has been applied
-	guildStateBusy  bool // one guild-state load in flight
+	castleGates     []castleGate // castle gates (EF_KEYID 10..14) seeded from InitItem.csv
+	guildStateLoad  bool         // guild persistence boot snapshot has been applied
+	guildStateBusy  bool         // one guild-state load in flight
 
 	// NPC-config overlay (npc-editing-plan.md). All loop-only. baseItemPrices is the
 	// immutable content catalog; itemPrices is the effective map (base + global

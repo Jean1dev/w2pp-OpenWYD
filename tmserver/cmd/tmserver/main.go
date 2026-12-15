@@ -395,6 +395,7 @@ func run(logger *slog.Logger) error {
 	if *contentDir != "" {
 		spawnNPCs(w, *contentDir, attrs, npcConfig != nil, mobStatOverrides, logger)
 		seedWorldItems(w, *contentDir, logger)
+		dispatch.LockCastleGatesBoot(w)
 	}
 	if npcConfig != nil {
 		// Retries while the dbServer is still coming up; ctx aborts the wait on
@@ -594,8 +595,9 @@ func seedWorldItems(w *world.World, dir string, logger *slog.Logger) {
 	}
 	seeded := 0
 	for _, it := range items {
-		// Gates seed open (parity with CreateItem); locking arrives with the deferred
-		// event/timer systems. SeedWorldItem returns -1 only when the id table is full.
+		// Gates seed open (parity with CreateItem); the castle gates are locked right
+		// after by Dispatcher.LockCastleGatesBoot (Server.cpp:7961-7979), the other
+		// keyed gates stay open. SeedWorldItem returns -1 only when the id table is full.
 		if id := w.SeedWorldItem(world.Item{Index: it.Index}, it.PosX, it.PosY, world.StateOpen); id >= 0 {
 			seeded++
 		}

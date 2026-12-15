@@ -85,8 +85,8 @@ func TestGateNoKeyRejected(t *testing.T) {
 	defer c.Close()
 
 	send(t, c, protocol.MsgUpdateItem, (&protocol.MsgUpdateItemBody{ItemID: itemID, State: world.StateOpen}).Encode())
-	if got := noticeCode(t, expect(t, c, protocol.MsgMessageBoxOk)); got != NoticeNoKey {
-		t.Errorf("notice = %d, want NoticeNoKey", got)
+	if got := cstr(expect(t, c, protocol.MsgMessagePanel)); got != noKey {
+		t.Errorf("panel = %q, want %q (_NN_No_Key)", got, noKey)
 	}
 	if ty, _, ok := readMaybe(t, c); ok && ty == protocol.MsgUpdateItem {
 		t.Error("gate opened without the key")

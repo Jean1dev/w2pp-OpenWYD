@@ -12,9 +12,10 @@ import (
 // server re-broadcasts the request to everyone in view so their client reflects the
 // open gate (the legacy GridMulticast).
 //
-// Castle gates delegate to the Castle/Zakum runtime. Periodic generic re-locking
-// and GM lock commands remain deferred; a successfully opened gate stays open
-// until restart or an event reset.
+// Castle Zakum gates (EF_KEYID 10..14) go to openCastleGate first, whatever their
+// state, like CCastleZakum::OpenCastleGate (_MSG_UpdateItem.cpp:47). They are the
+// only gates locked at boot and re-locked by the minute timer (castle.go); the
+// generic boot/timer locking of the other gates remains deferred.
 // The wire↔client gate-id correspondence is UNVERIFIED without a capture; ids are
 // assigned in InitItem.csv order to match the legacy CreateItem sequence.
 func (d *Dispatcher) updateItem(w *world.World, s *world.Session, _ protocol.Header, payload []byte) {
@@ -41,37 +42,35 @@ func (d *Dispatcher) updateItem(w *world.World, s *world.Session, _ protocol.Hea
 		return // not a gate
 	}
 
-	// Key gate: only when the gate is (or is being set) locked AND it carries a key
-	// requirement. itemAbility includes catalog base effects because static gates
-	// usually carry EF_KEYID in ItemList rather than in their instance slots.
-	castleLevel := -1
-	if g.State == world.StateLocked || body.State == world.StateLocked {
-		if gateKey := d.itemAbility(g.Item, efKeyID); gateKey != 0 {
-			slot := d.carryKeySlot(e, gateKey, -1)
-			if gateKey >= 11 && gateKey <= 14 {
-				level, _, _ := d.events.castle.State()
-				slot = d.carryKeySlot(e, gateKey, level)
-			}
-			if slot < 0 {
-				// sIndex 773 opens silently without a key message (legacy quirk).
-				if g.Item.Index != 773 {
-					d.notify(w, s, NoticeNoKey)
-				}
-				return
-			}
-			if gateKey == 10 {
-				castleLevel = itemQuestID(e.Carry[slot])
-				if castleLevel < 0 || castleLevel >= len(d.castleQuests) {
-					return
-				}
-			}
-			e.Carry[slot] = world.Item{} // consume the key
-			d.sendSlot(w, s, world.ItemPlaceCarry, slot, e.Carry[slot])
-		}
+	// itemAbility includes catalog base effects because static gates carry
+	// EF_KEYID in ItemList rather than in their instance slots.
+	gateKey := d.itemAbility(g.Item, efKeyID)
+	if isCastleGateKey(gateKey) {
+		d.openCastleGate(w, s, e, g, gateKey, payload)
+		return
 	}
 
-	// Always open. Multicast only when the state actually changed (the legacy
-	// UpdateItem returns FALSE for a no-op), echoing the client's own packet.
+	// Key gate: only when the gate is (or is being set) locked AND it carries a key
+	// requirement.
+	if (g.State == world.StateLocked || body.State == world.StateLocked) && gateKey != 0 {
+		slot := d.carryKeySlot(e, gateKey, -1)
+		if slot < 0 {
+			// sIndex 773 opens silently without a key message (legacy quirk).
+			if g.Item.Index != 773 {
+				d.sendClientMessage(w, s, noKey)
+			}
+			return
+		}
+		e.Carry[slot] = world.Item{} // consume the key
+		d.sendSlot(w, s, world.ItemPlaceCarry, slot, e.Carry[slot])
+	}
+	d.openGate(w, s, g, payload)
+}
+
+// openGate is the legacy UpdateItem(gateid, STATE_OPEN) + GridMulticast tail.
+// Multicast only when the state actually changed (the legacy UpdateItem returns
+// FALSE for a no-op), echoing the client's own packet.
+func (d *Dispatcher) openGate(w *world.World, s *world.Session, g *world.GroundItem, payload []byte) {
 	if g.State == world.StateOpen {
 		return
 	}
@@ -80,10 +79,7 @@ func (d *Dispatcher) updateItem(w *world.World, s *world.Session, _ protocol.Hea
 	w.ForEachInViewAt(g.X, g.Y, s.Conn, func(os *world.Session, _ *world.Entity) {
 		w.SendTo(os, protocol.Header{Type: protocol.MsgUpdateItem, ID: protocol.IDScene}, payload)
 	})
-	d.log.Info("gate opened", "conn", s.Conn, "gate", id, "x", g.X, "y", g.Y)
-	if castleLevel >= 0 {
-		d.openCastleQuest(w, s, e, castleLevel)
-	}
+	d.log.Info("gate opened", "conn", s.Conn, "gate", g.ID, "x", g.X, "y", g.Y)
 }
 
 // carryKeySlot returns the first carry slot holding a key whose EF_KEYID matches
