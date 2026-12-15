@@ -11,10 +11,12 @@ import (
 
 var castleQuestBox = areaBox{2180, 1160, 2296, 1269}
 
+// castleQuestRooms is CastleQuestPosition (CCastleZakum.cpp:46-63). The first
+// room keeps the legacy's reversed Y (1270 before 1246), so, like in CheckMove,
+// it never matches and the entrance hall behind the main gate stays open to
+// everyone; only the eight inner rooms are guarded.
 var castleQuestRooms = [...]areaBox{
-	// The source lists the first room's Y coordinates reversed; normalize them
-	// here so the intended entrance rectangle is enforceable.
-	{2221, 1246, 2259, 1270},
+	{2221, 1270, 2259, 1246},
 	{2217, 1212, 2234, 1235}, {2186, 1212, 2205, 1232},
 	{2192, 1171, 2212, 1193}, {2221, 1171, 2238, 1198},
 	{2245, 1212, 2261, 1234}, {2273, 1210, 2291, 1232},
@@ -210,13 +212,14 @@ func (d *Dispatcher) tickCastle(w *world.World) {
 	}
 }
 
+// castleMoveAllowed ports CCastleZakum::CheckMove (CCastleZakum.cpp:377-394,
+// called from _MSG_Action.cpp:238): only the last registered castle party may
+// step into a castle room. It does not look at whether a quest is running, so
+// with the castle free the rooms stay closed to everyone but the last group to
+// enter, and to everyone before the first quest (issue #558).
 func (d *Dispatcher) castleMoveAllowed(conn int, x, y int16) bool {
-	level, _, _ := d.events.castle.State()
-	if level < 0 {
-		return true
-	}
 	for _, member := range d.castleParty {
-		if member == conn {
+		if member != 0 && member == conn {
 			return true
 		}
 	}

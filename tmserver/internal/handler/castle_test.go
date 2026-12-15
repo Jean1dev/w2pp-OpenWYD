@@ -56,6 +56,31 @@ func TestCarryCastleKeyRequiresQuestStamp(t *testing.T) {
 	}
 }
 
+// TestCastleMoveGuardsRoomsWhileIdle: CheckMove does not look at the quest
+// state, so the rooms are closed with the castle free too: to everyone before the
+// first quest, and to everyone but the last registered party after one (ZK-05).
+// The first room keeps the legacy's reversed Y and never matches.
+func TestCastleMoveGuardsRoomsWhileIdle(t *testing.T) {
+	d := New(Config{})
+	room := castleQuestRooms[1]
+	if d.castleMoveAllowed(8, room.x1, room.y1) {
+		t.Fatal("castle room open before any quest")
+	}
+	if !d.castleMoveAllowed(8, 2240, 1260) {
+		t.Fatal("entrance hall (first room, reversed Y in the legacy) was guarded")
+	}
+	if !d.castleMoveAllowed(8, 2226, 1240) {
+		t.Fatal("cell outside every room was guarded")
+	}
+	d.castleParty[world.MaxParty] = 7 // the last quest's leader; the quest is over
+	if d.castleMoveAllowed(8, room.x1, room.y1) {
+		t.Fatal("outsider entered a room of the idle castle")
+	}
+	if !d.castleMoveAllowed(7, room.x1, room.y1) {
+		t.Fatal("last registered party member was kept out of the idle castle")
+	}
+}
+
 func TestCastleMoveRejectsIntruder(t *testing.T) {
 	d := New(Config{})
 	d.events.castle.Open(0, 10)
