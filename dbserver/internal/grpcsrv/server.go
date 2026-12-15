@@ -23,6 +23,7 @@ import (
 type Store interface {
 	LoadKefraState(ctx context.Context) (domain.KefraState, error)
 	SaveKefraState(ctx context.Context, state domain.KefraState) error
+	ReportPresence(ctx context.Context, online, peak int32) error
 	AccountByName(ctx context.Context, name string) (store.AccountAuth, error)
 	AccountAuthByID(ctx context.Context, id int64) (store.AccountAuth, error)
 	ConsumePlayCode(ctx context.Context, accountID int64, codeHash []byte) (bool, error)

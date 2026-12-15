@@ -198,6 +198,7 @@ type Dispatcher struct {
 	expEvents       level.ExpEvents              // global EXP event flags
 	fieldExp        int64                        // training-grounds EXP multiplier (0 = off)
 	kefra           kefraRuntime                 // loop-owned weekly event I/O tracking
+	presence        presenceRuntime              // loop-owned players-online report (wyd-plataforma #40)
 	spells          *content.SkillData           // skill catalog (g_pSpell)
 	heights         *content.Grid                // baked walkability grid (mob pathfinding)
 	attrs           *content.Grid                // raw AttributeMap (training-grounds bit)

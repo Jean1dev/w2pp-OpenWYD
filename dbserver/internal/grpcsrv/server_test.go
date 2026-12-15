@@ -53,6 +53,7 @@ type fakeStore struct {
 
 	playCodes   map[int64]map[string]bool // accountID -> live code hashes (one-time)
 	playCodeErr error                     // forces ConsumePlayCode to return this
+	presence    [2]int32                  // last ReportPresence (online, peak)
 }
 
 func (f *fakeStore) LoadKefraState(context.Context) (domain.KefraState, error) {

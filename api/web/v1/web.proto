@@ -1316,3 +1316,17 @@ message SearchAccountsResponse {
   AdminResult result = 1;
   repeated AccountSummary accounts = 2;
 }
+
+// ServerStatusService is public: the portal shows how many players are online
+// (wyd-plataforma #40). tmServer reports the count through dbServer about once
+// a minute; a stale updated_at_unix means the game server is not reporting.
+service ServerStatusService {
+  rpc GetServerStatus(GetServerStatusRequest) returns (GetServerStatusResponse);
+}
+
+message GetServerStatusRequest {}
+message GetServerStatusResponse {
+  int32 online = 1;          // players in play at the last report
+  int32 peak_today = 2;      // highest count today (America/Sao_Paulo day)
+  int64 updated_at_unix = 3; // last report; 0 = never reported
+}
