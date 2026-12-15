@@ -25,6 +25,7 @@
 | 9 | [migration-plan.md](migration-plan.md) | **COMPLETO** | NFRs, comparação de stacks + recomendação, sequência, riscos, DoD |
 | 10 | [glossary.md](glossary.md) | **COMPLETO** | termos WYD/PT-BR e do código |
 | — | [flags-legado.md](flags-legado.md) | **COMPLETO** | flags do legado (`TESTSERVER`, `NewbieEventServer`, `DOUBLEMODE`, `FREEEXP`, `DEADPOINT`, `PARTY_DIF`, `isDropItem`, `CityTax`…): valor que o tm-server Go assume e efeito no jogo, para os resultados esperados dos testes (#467) |
+| — | [legacy-quirks.md](legacy-quirks.md) | **AGUARDA DECISÃO** | os 25 bugs/quirks do legado da #468: o que o port faz hoje (reproduz 15, corrige 2, não implementa 2, diverge 3, misto 3) com `arquivo:linha`, o PR que tratou cada um, o resultado dos casos no Railway e a coluna "Decisão do dono" a marcar |
 | — | [client-patch-hooks.md](client-patch-hooks.md) | **COMPLETO** | mapa dos hooks/patches da `ClientPatch_v7662.dll` por endereço (checksum off, força-gráficos, SkillDelay, título); 4 pontos de extensão p/ customizar o cliente fechado (ReadMessage/SendChat/UI/SendPack) |
 | — | [web-platform-plan.md](web-platform-plan.md) | **PLANO** | integração da plataforma web (contas, cash, recompensas, loja-web, ranking); web-api + `delivery_queue` (mailbox) preservando o single-owner |
 | — | [npc-editing-plan.md](npc-editing-plan.md) | **PLANO** | edição de NPCs por moderadores via web (aparece/não, posição, itens/preços da loja); overlay em Postgres + hot-reload no loop single-owner |
