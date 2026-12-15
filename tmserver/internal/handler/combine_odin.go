@@ -171,8 +171,9 @@ func odinSecretaUneven(items []world.Item) bool {
 // odinComposicao is id 0 ("Composição de Sets") and id 1 ("Composição de
 // armas") — the two share an identical shape in Source, differing only in
 // their success rate. On success, item[1] is relabeled to catalyst's Extra
-// and its sanc reset to 0; on failure item[1] is restored unchanged. Either
-// way item[0] (the catalyst/selado) stays consumed.
+// and its sanc reset to 0 (a catalyst Extra of 0 empties it, see below); on
+// failure item[1] is restored unchanged. Either way item[0] (the
+// catalyst/selado) stays consumed.
 //
 // The client sees the legacy order (issue #554): on failure the restored slot,
 // "Falha ao combinar.  roll/rate", then CombineComplete 2; on success the
@@ -187,11 +188,19 @@ func (d *Dispatcher) odinComposicao(w *world.World, s *world.Session, e *world.E
 		sendCombineComplete(w, s, combineFailed)
 		return
 	}
-	result := base
+	// The legacy stamps the catalyst's Extra over Item[1] with no check
+	// (_MSG_CombineItemOdin.cpp:141, :176): when Extra is 0 the slot ends up
+	// with sIndex 0, so the whole window is gone even though the combine
+	// "succeeded" (issue #555). Ported as the oracle runs, with a clean empty
+	// slot instead of a sIndex-0 item that keeps stray effects. This may well be
+	// a legacy bug; reverting this one commit restores the old guard
+	// (Extra 0 → Item[1] returned with sanc 0).
+	result := world.Item{}
 	if extra := d.odinCatalog.Extra[int(catalyst.Index)]; extra > 0 {
+		result = base
 		result.Index = int16(extra)
+		refine.Set(&result, 0, 0)
 	}
-	refine.Set(&result, 0, 0)
 	e.Carry[baseSlot] = result
 	d.noticeAll(w, msgCombin12Succ)
 	sendCombineComplete(w, s, combineSuccess)

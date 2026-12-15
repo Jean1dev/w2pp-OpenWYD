@@ -7,6 +7,7 @@ import (
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/combine"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/content"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
+	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/rng"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/world"
 )
 
@@ -81,6 +82,42 @@ func TestCombineOdinComposicaoDeSetsSucceeds(t *testing.T) {
 	if itemSanc(got) != 0 {
 		t.Errorf("result sanc = %d, want 0", itemSanc(got))
 	}
+}
+
+// TestCombineOdinComposicaoZeroExtraEmptiesWindow pins issue #555: the legacy
+// stamps g_pItemList[Item[0]].Extra over Item[1] with no check
+// (_MSG_CombineItemOdin.cpp:141, :176), so a catalyst whose Extra is 0 leaves
+// nothing behind on success — as in OD-02/OD-10/OD-12. Both Composições share
+// the path: id 0 (sets, rate 100+) and id 1 (armas, forced to succeed with a
+// first 199-draw of 0).
+func TestCombineOdinComposicaoZeroExtraEmptiesWindow(t *testing.T) {
+	t.Run("sets", func(t *testing.T) {
+		f := newOdinFixture(t, combine.Catalog{Extra: map[int]int{}}, nil)
+		f.place(0, world.Item{Index: 421})
+		f.place(1, world.Item{Index: 422, Effects: [3]world.Effect{{Effect: efSanc, Value: 3}}})
+		f.send()
+		for i := 0; i < 2; i++ {
+			if !f.e.Carry[i].Empty() {
+				t.Errorf("slot %d = %+v, want empty (Extra 0 erases Item[1])", i, f.e.Carry[i])
+			}
+		}
+	})
+	t.Run("armas", func(t *testing.T) {
+		f := newOdinFixture(t, combine.Catalog{Extra: map[int]int{2000: 3000}}, nil)
+		f.place(0, world.Item{Index: 3000, Effects: [3]world.Effect{{Effect: efSanc, Value: 9}}})
+		f.place(1, world.Item{Index: 2000, Effects: [3]world.Effect{{Effect: efSanc, Value: 250}}})
+		f.place(2, world.Item{Index: 542})
+		for i := 0; i < 4; i++ {
+			f.place(3+i, world.Item{Index: int16(5334 + i)})
+		}
+		*f.w.Rand() = *rng.NewSeeded(seedFirstDraw(t, 199, 0))
+		f.send()
+		for i := 0; i < 7; i++ {
+			if !f.e.Carry[i].Empty() {
+				t.Errorf("slot %d = %+v, want empty (Extra 0 erases Item[1])", i, f.e.Carry[i])
+			}
+		}
+	})
 }
 
 func TestCombineOdinComposicaoDeArmasFailsOnFirstRoll(t *testing.T) {
