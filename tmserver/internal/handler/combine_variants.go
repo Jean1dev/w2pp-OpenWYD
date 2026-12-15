@@ -20,7 +20,21 @@ const (
 const (
 	msgDCost            = "Voc\xea precisa de %d Gold."               // _DN_D_Cost (204)
 	msgWrongCombination = "H\xe1 algo de errado na combina\xe7\xe3o." // _NN_Wrong_Combination (271)
+	msgCombineFailed    = "Combina\xe7\xe3o de item falhou."          // _NN_CombineFailed (269)
 )
+
+// combineRolled sends the legacy outcome of a combine that passed validation:
+// the SendClientMessage text, then MSG_CombineComplete — _NN_Processing_Complete
+// before 1, _NN_CombineFailed before 2 (issue #554).
+func (d *Dispatcher) combineRolled(w *world.World, s *world.Session, success bool) {
+	if success {
+		d.sendClientMessage(w, s, msgProcessingComplete)
+		sendCombineComplete(w, s, combineSuccess)
+		return
+	}
+	d.sendClientMessage(w, s, msgCombineFailed)
+	sendCombineComplete(w, s, combineFailed)
+}
 
 // refuseCombine is the legacy refusal pair: the SendClientMessage text, then
 // MSG_CombineComplete 0. Gold and items are left untouched.
@@ -70,7 +84,7 @@ func (d *Dispatcher) combineItemAilyn(w *world.World, s *world.Session, _ protoc
 	e.Coin -= ailynCost
 	d.sendEtc(w, s, e)
 	if _, success := combine.Roll(w.Rand(), rate); !success {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemAilyn.cpp:145-148
 		return
 	}
 	// The original consumes rand()%1 here. Though its result is constant, the draw
@@ -82,7 +96,7 @@ func (d *Dispatcher) combineItemAilyn(w *world.World, s *world.Session, _ protoc
 	e.Carry[sl[0]] = result
 	e.Carry[sl[1]] = world.Item{}
 	sendCarrySlot(w, s, e, sl[1])
-	sendCombineComplete(w, s, combineSuccess)
+	d.combineRolled(w, s, true) // _MSG_CombineItemAilyn.cpp:128-130
 	sendCarrySlot(w, s, e, sl[0])
 }
 
@@ -106,7 +120,7 @@ func (d *Dispatcher) combineItemTiny(w *world.World, s *world.Session, _ protoco
 	if _, success := combine.Roll(w.Rand(), rate); !success {
 		e.Carry[sl[0]] = world.Item{}
 		sendCarrySlot(w, s, e, sl[0])
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemTiny.cpp:134-137
 		return
 	}
 	result := it[0]
@@ -117,7 +131,7 @@ func (d *Dispatcher) combineItemTiny(w *world.World, s *world.Session, _ protoco
 	e.Coin -= tinyCost
 	d.sendEtc(w, s, e)
 	sendCarrySlot(w, s, e, sl[1])
-	sendCombineComplete(w, s, combineSuccess)
+	d.combineRolled(w, s, true) // _MSG_CombineItemTiny.cpp:113-118
 	sendCarrySlot(w, s, e, sl[0])
 }
 
@@ -133,7 +147,7 @@ func (d *Dispatcher) combineItemAgatha(w *world.World, s *world.Session, _ proto
 	}
 	consumePositions(w, s, e, sl, active, func(i int) bool { return i == 1 })
 	if _, success := combine.Roll(w.Rand(), rate); !success {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemAgatha.cpp:122-125
 		return
 	}
 	result := it[0]
@@ -142,7 +156,7 @@ func (d *Dispatcher) combineItemAgatha(w *world.World, s *world.Session, _ proto
 	e.Carry[sl[0]] = result
 	e.Carry[sl[1]] = world.Item{}
 	sendCarrySlot(w, s, e, sl[1])
-	sendCombineComplete(w, s, combineSuccess)
+	d.combineRolled(w, s, true) // _MSG_CombineItemAgatha.cpp:105-107
 	sendCarrySlot(w, s, e, sl[0])
 }
 
@@ -157,14 +171,14 @@ func (d *Dispatcher) combineItemShany(w *world.World, s *world.Session, _ protoc
 	}
 	consumePositions(w, s, e, sl, active, nil)
 	if _, success := combine.Roll(w.Rand(), d.compRate.ChanceBase("Shany")); !success {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemShany.cpp:109-111
 		return
 	}
-	if !d.putMobDrop(w, e, world.Item{Index: 633}) {
-		sendCombineComplete(w, s, combineFailed)
-		return
-	}
-	sendCombineComplete(w, s, combineSuccess)
+	// The legacy ignores PutItem's result (_MSG_CombineItemShany.cpp:97-101):
+	// the consume above always frees a slot, and a full bag still reads as a
+	// success after PutItem's own no-space notice.
+	d.putMobDrop(w, e, world.Item{Index: 633})
+	d.combineRolled(w, s, true)
 }
 
 func (d *Dispatcher) combineItemAlquimia(w *world.World, s *world.Session, _ protocol.Header, payload []byte) {

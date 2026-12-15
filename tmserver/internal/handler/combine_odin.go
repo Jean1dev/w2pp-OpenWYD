@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"fmt"
+
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/combine"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/protocol"
 	"github.com/jeanluca/w2pp-openwyd/tmserver/internal/refine"
@@ -17,6 +19,16 @@ const (
 	odinPedraDaFuriaResult     = 3020
 	odinSecretaBase            = 5334 // água=5334, terra=+1, sol=+2, vento=+3
 	odinSementeDeCristalResult = 4032
+)
+
+// Odin texts of the Composição de Sets / de armas (_MSG_CombineItemOdin.cpp:147,
+// 164-167, 180, 194-195, 232-235): the two literal sprintf formats carry the
+// roll and the chance; _SS_Combin_12Succ (Language.txt 462) is broadcast with
+// SendNotice on every success.
+const (
+	msgOdinCombineFailed  = "Falha ao combinar.  %d/%d"
+	msgOdinCombineSuccess = "Sucesso ao combinar.  %d/%d"
+	msgCombin12Succ       = " !!!" // _SS_Combin_12Succ (462)
 )
 
 // combineItemOdin handles _MSG_CombineItemOdin (0x02D2): the 11-recipe Odin
@@ -159,24 +171,43 @@ func odinSecretaUneven(items []world.Item) bool {
 // odinComposicao is id 0 ("Composição de Sets") and id 1 ("Composição de
 // armas") — the two share an identical shape in Source, differing only in
 // their success rate. On success, item[1] is relabeled to catalyst's Extra
-// and its sanc reset to 0; on failure item[1] is restored unchanged. Either
-// way item[0] (the catalyst/selado) stays consumed.
+// and its sanc reset to 0 (a catalyst Extra of 0 empties it, see below); on
+// failure item[1] is restored unchanged. Either way item[0] (the
+// catalyst/selado) stays consumed.
+//
+// The client sees the legacy order (issue #554): on failure the restored slot,
+// "Falha ao combinar.  roll/rate", then CombineComplete 2; on success the
+// _SS_Combin_12Succ notice to everyone, CombineComplete 1, the result slot and,
+// for id 1 only, "Sucesso ao combinar.  roll/rate".
 func (d *Dispatcher) odinComposicao(w *world.World, s *world.Session, e *world.Entity, catalyst, base world.Item, baseSlot int, id, roll int) {
 	rate := odinRate[id] + w.Rand().Intn(5)
 	if roll > rate {
 		e.Carry[baseSlot] = base
 		sendCarrySlot(w, s, e, baseSlot)
+		d.sendClientMessage(w, s, fmt.Sprintf(msgOdinCombineFailed, roll, rate))
 		sendCombineComplete(w, s, combineFailed)
 		return
 	}
-	result := base
+	// The legacy stamps the catalyst's Extra over Item[1] with no check
+	// (_MSG_CombineItemOdin.cpp:141, :176): when Extra is 0 the slot ends up
+	// with sIndex 0, so the whole window is gone even though the combine
+	// "succeeded" (issue #555). Ported as the oracle runs, with a clean empty
+	// slot instead of a sIndex-0 item that keeps stray effects. This may well be
+	// a legacy bug; reverting this one commit restores the old guard
+	// (Extra 0 → Item[1] returned with sanc 0).
+	result := world.Item{}
 	if extra := d.odinCatalog.Extra[int(catalyst.Index)]; extra > 0 {
+		result = base
 		result.Index = int16(extra)
+		refine.Set(&result, 0, 0)
 	}
-	refine.Set(&result, 0, 0)
 	e.Carry[baseSlot] = result
-	sendCarrySlot(w, s, e, baseSlot)
+	d.noticeAll(w, msgCombin12Succ)
 	sendCombineComplete(w, s, combineSuccess)
+	sendCarrySlot(w, s, e, baseSlot)
+	if id == combine.OdinItemCelestial {
+		d.sendClientMessage(w, s, fmt.Sprintf(msgOdinCombineSuccess, roll, rate))
+	}
 }
 
 // odinPlus12 is id 2, the "+11→+15" refine tier. Per the issue #138 plan
@@ -208,12 +239,12 @@ func (d *Dispatcher) odinPlus12(w *world.World, s *world.Session, e *world.Entit
 // of these recipes restores anything (_MSG_CombineItemOdin.cpp:517-650).
 func (d *Dispatcher) odinFreshResult(w *world.World, s *world.Session, e *world.Entity, slot int, result int16, roll, id int) {
 	if roll > odinRate[id] {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false)
 		return
 	}
 	e.Carry[slot] = world.Item{Index: result}
+	d.combineRolled(w, s, true)
 	sendCarrySlot(w, s, e, slot)
-	sendCombineComplete(w, s, combineSuccess)
 }
 
 // odinDestraveLv40 is id 4: no item is produced, only the Celestial level-40
@@ -222,10 +253,11 @@ func (d *Dispatcher) odinFreshResult(w *world.World, s *world.Session, e *world.
 // CelLv40==0 and ClassMaster==Celestial.
 func (d *Dispatcher) odinDestraveLv40(w *world.World, s *world.Session, e *world.Entity, roll int) {
 	if roll > odinRate[combine.OdinDestraveLv40] {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemOdin.cpp:548-550
 		return
 	}
-	d.destravarCelestialFor(w, s, e, false) // sends its own MsgCombineComplete + persists
+	d.sendClientMessage(w, s, msgProcessingComplete) // _MSG_CombineItemOdin.cpp:534
+	d.destravarCelestialFor(w, s, e, false)          // sends its own MsgCombineComplete + persists
 }
 
 // odinCapaCelestial is id 11: no combine input slot is touched here (they
@@ -235,7 +267,7 @@ func (d *Dispatcher) odinDestraveLv40(w *world.World, s *world.Session, e *world
 // computed level, the cape's current refine level.
 func (d *Dispatcher) odinCapaCelestial(w *world.World, s *world.Session, e *world.Entity, roll, level int) {
 	if roll > odinRate[combine.OdinCapaCelestial] {
-		sendCombineComplete(w, s, combineFailed)
+		d.combineRolled(w, s, false) // _MSG_CombineItemOdin.cpp:705-707
 		return
 	}
 	cape := &e.Equip[reinoCapeSlot]
@@ -244,6 +276,6 @@ func (d *Dispatcher) odinCapaCelestial(w *world.World, s *world.Session, e *worl
 		return
 	}
 	refine.Set(cape, level+1, 0)
+	d.combineRolled(w, s, true) // _MSG_CombineItemOdin.cpp:690-692
 	w.Send(s, protocol.MsgSendItem, protocol.EncodeSendItemBody(protocol.ItemPlaceEquip, reinoCapeSlot, itemToSel(*cape)))
-	sendCombineComplete(w, s, combineSuccess)
 }
