@@ -138,9 +138,10 @@ const (
 
 	cantMoveItem = "Este item n\xe3o pode ser movimentado." // _NN_Cant_MoveItem (379)
 
-	cantUseThatHere = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
-	partyLeaderOnly = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
-	nightLimited    = "H\xe1 muitos jogadores."                     // _NN_Night_Limited (349)
+	cantUseThatHere    = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
+	onlyGuildMasterCan = "Uso restrito ao Mestre de Guilda."           // _NN_Only_Guild_Master_Can (144)
+	partyLeaderOnly    = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
+	nightLimited       = "H\xe1 muitos jogadores."                     // _NN_Night_Limited (349)
 
 	// nightmareNoEntries is a literal in _MSG_UseItem.cpp:2792, not a table entry.
 	nightmareNoEntries = "Entrada n\xe3o permitida. Cheque sua quantidade de entradas com o comando /nt" //nolint:misspell // Portuguese legacy text

@@ -336,9 +336,22 @@ func (d *Dispatcher) kickGuild(w *world.World, s *world.Session, args []byte) {
 	w.Send(targetSession, protocol.MsgMessagePanel, nil)
 }
 
+// summonGuild is /summonguild (_MSG_MessageWhisper.cpp:898-931). The legacy
+// refusals each answer with a SendClientMessage, in this order: a caller with
+// no guild rank gets _NN_Only_Guild_Master_Can (:910-914); one outside the five
+// villages (:918-922) or on an AttributeMap 0x04/0x40 tile (:924-925) gets
+// _NN_Cant_Use_That_Here and summons nobody.
 func (d *Dispatcher) summonGuild(w *world.World, s *world.Session) {
 	e := w.Entity(s.Conn)
-	if e == nil || e.Guild == 0 || e.GuildLevel == 0 || world.Village(e.X, e.Y) < 0 {
+	if e == nil {
+		return
+	}
+	if e.Guild == 0 || e.GuildLevel == 0 {
+		d.sendClientMessage(w, s, onlyGuildMasterCan)
+		return
+	}
+	if world.Village(e.X, e.Y) < 0 || d.noSummonGuildTile(e.X, e.Y) {
+		d.sendClientMessage(w, s, cantUseThatHere)
 		return
 	}
 	count := 0
@@ -353,6 +366,15 @@ func (d *Dispatcher) summonGuild(w *world.World, s *world.Session) {
 		d.doTeleport(w, ts, x, y)
 		count++
 	})
+}
+
+// noSummonGuildTile reports whether (x,y) sits on an AttributeMap tile with bit
+// 0x04 or 0x40, where the legacy /summonguild refuses ("mapatt & 4 || mapatt &
+// 0x40", _MSG_MessageWhisper.cpp:924). Without a loaded AttributeMap no tile
+// blocks.
+func (d *Dispatcher) noSummonGuildTile(x, y int16) bool {
+	return d.attrs != nil && x >= 0 && y >= 0 &&
+		d.attrs.At(int(x)/4, int(y)/4)&(attrNoSummon|attrPvPArena) != 0
 }
 
 func (d *Dispatcher) guildTax(w *world.World, s *world.Session, text string) bool {
