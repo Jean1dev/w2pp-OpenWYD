@@ -140,8 +140,8 @@ func (d *Dispatcher) mobKilled(w *world.World, killer, mob *world.Entity) {
 }
 
 // putMobDrop mirrors legacy PutItem for common mob loot. A full accessible Carry
-// loses the rolled item and receives the same no-space notification; there is no
-// fallback to the ground.
+// loses the rolled item and gets the same _NN_You_Have_No_Space_To_Trade panel
+// (Server.cpp:1082 SendClientMessage); there is no fallback to the ground.
 func (d *Dispatcher) putMobDrop(w *world.World, reward *world.Entity, it world.Item) bool {
 	if reward == nil {
 		return false
@@ -149,7 +149,7 @@ func (d *Dispatcher) putMobDrop(w *world.World, reward *world.Entity, it world.I
 	slot := firstEmptyAccessibleCarry(reward)
 	if slot < 0 {
 		if s := w.Session(reward.ID); s != nil {
-			d.notify(w, s, NoticeNoSpaceToTrade)
+			d.sendClientMessage(w, s, noSpaceToTrade)
 		}
 		return false
 	}

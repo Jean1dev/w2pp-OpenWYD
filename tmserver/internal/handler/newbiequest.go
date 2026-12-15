@@ -234,11 +234,11 @@ func (d *Dispatcher) bonusItem(index int16) refine.BonusItem {
 }
 
 // newbiePutItem is PutItem (Server.cpp:1059): first free carry slot, or the
-// no-space notice and the item is lost.
+// _NN_You_Have_No_Space_To_Trade panel (Server.cpp:1082) and the item is lost.
 func (d *Dispatcher) newbiePutItem(w *world.World, s *world.Session, e *world.Entity, it world.Item) {
 	slot := firstEmptyAccessibleCarry(e)
 	if slot < 0 {
-		d.notify(w, s, NoticeNoSpaceToTrade)
+		d.sendClientMessage(w, s, noSpaceToTrade)
 		return
 	}
 	e.Carry[slot] = it
