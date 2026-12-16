@@ -3443,3 +3443,113 @@ var DonateRevenueAdminService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "api/web/v1/web.proto",
 }
+
+const (
+	ServerStatusService_GetServerStatus_FullMethodName = "/web.v1.ServerStatusService/GetServerStatus"
+)
+
+// ServerStatusServiceClient is the client API for ServerStatusService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ServerStatusService is public: the portal shows how many players are online
+// (wyd-plataforma #40). tmServer reports the count through dbServer about once
+// a minute; a stale updated_at_unix means the game server is not reporting.
+type ServerStatusServiceClient interface {
+	GetServerStatus(ctx context.Context, in *GetServerStatusRequest, opts ...grpc.CallOption) (*GetServerStatusResponse, error)
+}
+
+type serverStatusServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewServerStatusServiceClient(cc grpc.ClientConnInterface) ServerStatusServiceClient {
+	return &serverStatusServiceClient{cc}
+}
+
+func (c *serverStatusServiceClient) GetServerStatus(ctx context.Context, in *GetServerStatusRequest, opts ...grpc.CallOption) (*GetServerStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetServerStatusResponse)
+	err := c.cc.Invoke(ctx, ServerStatusService_GetServerStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ServerStatusServiceServer is the server API for ServerStatusService service.
+// All implementations must embed UnimplementedServerStatusServiceServer
+// for forward compatibility.
+//
+// ServerStatusService is public: the portal shows how many players are online
+// (wyd-plataforma #40). tmServer reports the count through dbServer about once
+// a minute; a stale updated_at_unix means the game server is not reporting.
+type ServerStatusServiceServer interface {
+	GetServerStatus(context.Context, *GetServerStatusRequest) (*GetServerStatusResponse, error)
+	mustEmbedUnimplementedServerStatusServiceServer()
+}
+
+// UnimplementedServerStatusServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedServerStatusServiceServer struct{}
+
+func (UnimplementedServerStatusServiceServer) GetServerStatus(context.Context, *GetServerStatusRequest) (*GetServerStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServerStatus not implemented")
+}
+func (UnimplementedServerStatusServiceServer) mustEmbedUnimplementedServerStatusServiceServer() {}
+func (UnimplementedServerStatusServiceServer) testEmbeddedByValue()                             {}
+
+// UnsafeServerStatusServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ServerStatusServiceServer will
+// result in compilation errors.
+type UnsafeServerStatusServiceServer interface {
+	mustEmbedUnimplementedServerStatusServiceServer()
+}
+
+func RegisterServerStatusServiceServer(s grpc.ServiceRegistrar, srv ServerStatusServiceServer) {
+	// If the following call panics, it indicates UnimplementedServerStatusServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ServerStatusService_ServiceDesc, srv)
+}
+
+func _ServerStatusService_GetServerStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetServerStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ServerStatusServiceServer).GetServerStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ServerStatusService_GetServerStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ServerStatusServiceServer).GetServerStatus(ctx, req.(*GetServerStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ServerStatusService_ServiceDesc is the grpc.ServiceDesc for ServerStatusService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ServerStatusService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "web.v1.ServerStatusService",
+	HandlerType: (*ServerStatusServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "GetServerStatus",
+			Handler:    _ServerStatusService_GetServerStatus_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "api/web/v1/web.proto",
+}

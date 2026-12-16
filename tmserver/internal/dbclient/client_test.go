@@ -40,6 +40,9 @@ type fakeAPI struct {
 
 	duelReq  *dbv1.RecordDuelResultRequest
 	duelResp *dbv1.RecordDuelResultResponse
+
+	presenceReq *dbv1.ReportPresenceRequest
+	presenceOK  bool
 }
 
 func (f *fakeAPI) LoadKefraState(context.Context, *dbv1.LoadKefraStateRequest, ...grpc.CallOption) (*dbv1.LoadKefraStateResponse, error) {

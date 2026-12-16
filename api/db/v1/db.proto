@@ -81,6 +81,9 @@ service AccountService {
   rpc SaveCastleQuestState(SaveCastleQuestStateRequest) returns (SaveCastleQuestStateResponse);
   rpc LoadKefraState(LoadKefraStateRequest) returns (LoadKefraStateResponse);
   rpc SaveKefraState(SaveKefraStateRequest) returns (SaveKefraStateResponse);
+  // ReportPresence stores how many players are in play (wyd-plataforma #40).
+  // tmServer calls it about once a minute; the portal reads it via web-api.
+  rpc ReportPresence(ReportPresenceRequest) returns (ReportPresenceResponse);
 }
 
 enum LoginResult {
@@ -693,3 +696,11 @@ message LoadKefraStateRequest {}
 message LoadKefraStateResponse { KefraState state = 1; }
 message SaveKefraStateRequest { KefraState state = 1; }
 message SaveKefraStateResponse { bool ok = 1; }
+
+// online is the number of players in play now; peak is the highest count the
+// tmServer saw since its previous report, so a short spike is not lost.
+message ReportPresenceRequest {
+  int32 online = 1;
+  int32 peak = 2;
+}
+message ReportPresenceResponse { bool ok = 1; }

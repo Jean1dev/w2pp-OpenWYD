@@ -6348,6 +6348,104 @@ func (x *SaveKefraStateResponse) GetOk() bool {
 	return false
 }
 
+// online is the number of players in play now; peak is the highest count the
+// tmServer saw since its previous report, so a short spike is not lost.
+type ReportPresenceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Online        int32                  `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`
+	Peak          int32                  `protobuf:"varint,2,opt,name=peak,proto3" json:"peak,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportPresenceRequest) Reset() {
+	*x = ReportPresenceRequest{}
+	mi := &file_api_db_v1_db_proto_msgTypes[92]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportPresenceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportPresenceRequest) ProtoMessage() {}
+
+func (x *ReportPresenceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_db_v1_db_proto_msgTypes[92]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportPresenceRequest.ProtoReflect.Descriptor instead.
+func (*ReportPresenceRequest) Descriptor() ([]byte, []int) {
+	return file_api_db_v1_db_proto_rawDescGZIP(), []int{92}
+}
+
+func (x *ReportPresenceRequest) GetOnline() int32 {
+	if x != nil {
+		return x.Online
+	}
+	return 0
+}
+
+func (x *ReportPresenceRequest) GetPeak() int32 {
+	if x != nil {
+		return x.Peak
+	}
+	return 0
+}
+
+type ReportPresenceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportPresenceResponse) Reset() {
+	*x = ReportPresenceResponse{}
+	mi := &file_api_db_v1_db_proto_msgTypes[93]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportPresenceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportPresenceResponse) ProtoMessage() {}
+
+func (x *ReportPresenceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_db_v1_db_proto_msgTypes[93]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportPresenceResponse.ProtoReflect.Descriptor instead.
+func (*ReportPresenceResponse) Descriptor() ([]byte, []int) {
+	return file_api_db_v1_db_proto_rawDescGZIP(), []int{93}
+}
+
+func (x *ReportPresenceResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
 var File_api_db_v1_db_proto protoreflect.FileDescriptor
 
 const file_api_db_v1_db_proto_rawDesc = "" +
@@ -6855,6 +6953,11 @@ const file_api_db_v1_db_proto_rawDesc = "" +
 	"\x15SaveKefraStateRequest\x12'\n" +
 	"\x05state\x18\x01 \x01(\v2\x11.db.v1.KefraStateR\x05state\"(\n" +
 	"\x16SaveKefraStateResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\"C\n" +
+	"\x15ReportPresenceRequest\x12\x16\n" +
+	"\x06online\x18\x01 \x01(\x05R\x06online\x12\x12\n" +
+	"\x04peak\x18\x02 \x01(\x05R\x04peak\"(\n" +
+	"\x16ReportPresenceResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok*\xb8\x01\n" +
 	"\vLoginResult\x12\x1c\n" +
 	"\x18LOGIN_RESULT_UNSPECIFIED\x10\x00\x12\x13\n" +
@@ -6872,7 +6975,7 @@ const file_api_db_v1_db_proto_rawDesc = "" +
 	"\x11GuildRelationKind\x12\x1c\n" +
 	"\x18GUILD_RELATION_KIND_NONE\x10\x00\x12\x1c\n" +
 	"\x18GUILD_RELATION_KIND_ALLY\x10\x01\x12\x1b\n" +
-	"\x17GUILD_RELATION_KIND_WAR\x10\x022\x93\x15\n" +
+	"\x17GUILD_RELATION_KIND_WAR\x10\x022\xe2\x15\n" +
 	"\x0eAccountService\x12G\n" +
 	"\fAccountLogin\x12\x1a.db.v1.AccountLoginRequest\x1a\x1b.db.v1.AccountLoginResponse\x12M\n" +
 	"\x0eListCharacters\x12\x1c.db.v1.ListCharactersRequest\x1a\x1d.db.v1.ListCharactersResponse\x12J\n" +
@@ -6908,7 +7011,8 @@ const file_api_db_v1_db_proto_rawDesc = "" +
 	"\x14LoadCastleQuestState\x12\".db.v1.LoadCastleQuestStateRequest\x1a#.db.v1.LoadCastleQuestStateResponse\x12_\n" +
 	"\x14SaveCastleQuestState\x12\".db.v1.SaveCastleQuestStateRequest\x1a#.db.v1.SaveCastleQuestStateResponse\x12M\n" +
 	"\x0eLoadKefraState\x12\x1c.db.v1.LoadKefraStateRequest\x1a\x1d.db.v1.LoadKefraStateResponse\x12M\n" +
-	"\x0eSaveKefraState\x12\x1c.db.v1.SaveKefraStateRequest\x1a\x1d.db.v1.SaveKefraStateResponse2\xa3\x02\n" +
+	"\x0eSaveKefraState\x12\x1c.db.v1.SaveKefraStateRequest\x1a\x1d.db.v1.SaveKefraStateResponse\x12M\n" +
+	"\x0eReportPresence\x12\x1c.db.v1.ReportPresenceRequest\x1a\x1d.db.v1.ReportPresenceResponse2\xa3\x02\n" +
 	"\x10NpcConfigService\x12S\n" +
 	"\x10NpcConfigVersion\x12\x1e.db.v1.NpcConfigVersionRequest\x1a\x1f.db.v1.NpcConfigVersionResponse\x12Y\n" +
 	"\x12ListNpcDefinitions\x12 .db.v1.ListNpcDefinitionsRequest\x1a!.db.v1.ListNpcDefinitionsResponse\x12_\n" +
@@ -6931,7 +7035,7 @@ func file_api_db_v1_db_proto_rawDescGZIP() []byte {
 }
 
 var file_api_db_v1_db_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_api_db_v1_db_proto_msgTypes = make([]protoimpl.MessageInfo, 92)
+var file_api_db_v1_db_proto_msgTypes = make([]protoimpl.MessageInfo, 94)
 var file_api_db_v1_db_proto_goTypes = []any{
 	(LoginResult)(0),                         // 0: db.v1.LoginResult
 	(PinResult)(0),                           // 1: db.v1.PinResult
@@ -7028,6 +7132,8 @@ var file_api_db_v1_db_proto_goTypes = []any{
 	(*LoadKefraStateResponse)(nil),           // 92: db.v1.LoadKefraStateResponse
 	(*SaveKefraStateRequest)(nil),            // 93: db.v1.SaveKefraStateRequest
 	(*SaveKefraStateResponse)(nil),           // 94: db.v1.SaveKefraStateResponse
+	(*ReportPresenceRequest)(nil),            // 95: db.v1.ReportPresenceRequest
+	(*ReportPresenceResponse)(nil),           // 96: db.v1.ReportPresenceResponse
 }
 var file_api_db_v1_db_proto_depIdxs = []int32{
 	0,  // 0: db.v1.AccountLoginResponse.result:type_name -> db.v1.LoginResult
@@ -7098,53 +7204,55 @@ var file_api_db_v1_db_proto_depIdxs = []int32{
 	70, // 65: db.v1.AccountService.SaveCastleQuestState:input_type -> db.v1.SaveCastleQuestStateRequest
 	91, // 66: db.v1.AccountService.LoadKefraState:input_type -> db.v1.LoadKefraStateRequest
 	93, // 67: db.v1.AccountService.SaveKefraState:input_type -> db.v1.SaveKefraStateRequest
-	72, // 68: db.v1.NpcConfigService.NpcConfigVersion:input_type -> db.v1.NpcConfigVersionRequest
-	74, // 69: db.v1.NpcConfigService.ListNpcDefinitions:input_type -> db.v1.ListNpcDefinitionsRequest
-	86, // 70: db.v1.NpcConfigService.ListMobTemplateStats:input_type -> db.v1.ListMobTemplateStatsRequest
-	79, // 71: db.v1.WorldEventConfigService.WorldEventConfigVersion:input_type -> db.v1.WorldEventConfigVersionRequest
-	81, // 72: db.v1.WorldEventConfigService.GetWorldEventConfig:input_type -> db.v1.GetWorldEventConfigRequest
-	83, // 73: db.v1.WorldEventConfigService.UpdateWorldEventProgress:input_type -> db.v1.UpdateWorldEventProgressRequest
-	4,  // 74: db.v1.AccountService.AccountLogin:output_type -> db.v1.AccountLoginResponse
-	7,  // 75: db.v1.AccountService.ListCharacters:output_type -> db.v1.ListCharactersResponse
-	12, // 76: db.v1.AccountService.LoadCharacter:output_type -> db.v1.LoadCharacterResponse
-	14, // 77: db.v1.AccountService.SaveCharacter:output_type -> db.v1.SaveCharacterResponse
-	16, // 78: db.v1.AccountService.QuoteKingdomCape:output_type -> db.v1.QuoteKingdomCapeResponse
-	18, // 79: db.v1.AccountService.PurchaseKingdomCape:output_type -> db.v1.PurchaseKingdomCapeResponse
-	20, // 80: db.v1.AccountService.CreateCharacter:output_type -> db.v1.CreateCharacterResponse
-	22, // 81: db.v1.AccountService.CreateArchCharacter:output_type -> db.v1.CreateArchCharacterResponse
-	24, // 82: db.v1.AccountService.DeleteCharacter:output_type -> db.v1.DeleteCharacterResponse
-	26, // 83: db.v1.AccountService.SetPin:output_type -> db.v1.SetPinResponse
-	28, // 84: db.v1.AccountService.VerifyPin:output_type -> db.v1.VerifyPinResponse
-	30, // 85: db.v1.AccountService.LoadCargo:output_type -> db.v1.LoadCargoResponse
-	32, // 86: db.v1.AccountService.SaveCargo:output_type -> db.v1.SaveCargoResponse
-	35, // 87: db.v1.AccountService.ListPendingDeliveries:output_type -> db.v1.ListPendingDeliveriesResponse
-	32, // 88: db.v1.AccountService.SaveCargoWithDeliveries:output_type -> db.v1.SaveCargoResponse
-	38, // 89: db.v1.AccountService.SetAccountBlocked:output_type -> db.v1.SetAccountBlockedResponse
-	40, // 90: db.v1.AccountService.RecordDuelResult:output_type -> db.v1.RecordDuelResultResponse
-	44, // 91: db.v1.AccountService.CreateGuild:output_type -> db.v1.CreateGuildResponse
-	46, // 92: db.v1.AccountService.SetGuildMember:output_type -> db.v1.SetGuildMemberResponse
-	46, // 93: db.v1.AccountService.LeaveGuild:output_type -> db.v1.SetGuildMemberResponse
-	49, // 94: db.v1.AccountService.PromoteGuildMember:output_type -> db.v1.PromoteGuildMemberResponse
-	46, // 95: db.v1.AccountService.TransferGuildLeader:output_type -> db.v1.SetGuildMemberResponse
-	52, // 96: db.v1.AccountService.SetGuildRelation:output_type -> db.v1.SetGuildRelationResponse
-	54, // 97: db.v1.AccountService.ListGuilds:output_type -> db.v1.ListGuildsResponse
-	56, // 98: db.v1.AccountService.ListGuildRelations:output_type -> db.v1.ListGuildRelationsResponse
-	59, // 99: db.v1.AccountService.LoadGuildZones:output_type -> db.v1.LoadGuildZonesResponse
-	61, // 100: db.v1.AccountService.SaveGuildZone:output_type -> db.v1.SaveGuildZoneResponse
-	64, // 101: db.v1.AccountService.LoadGuildTowerState:output_type -> db.v1.LoadGuildTowerStateResponse
-	66, // 102: db.v1.AccountService.SaveGuildTowerState:output_type -> db.v1.SaveGuildTowerStateResponse
-	69, // 103: db.v1.AccountService.LoadCastleQuestState:output_type -> db.v1.LoadCastleQuestStateResponse
-	71, // 104: db.v1.AccountService.SaveCastleQuestState:output_type -> db.v1.SaveCastleQuestStateResponse
-	92, // 105: db.v1.AccountService.LoadKefraState:output_type -> db.v1.LoadKefraStateResponse
-	94, // 106: db.v1.AccountService.SaveKefraState:output_type -> db.v1.SaveKefraStateResponse
-	73, // 107: db.v1.NpcConfigService.NpcConfigVersion:output_type -> db.v1.NpcConfigVersionResponse
-	75, // 108: db.v1.NpcConfigService.ListNpcDefinitions:output_type -> db.v1.ListNpcDefinitionsResponse
-	87, // 109: db.v1.NpcConfigService.ListMobTemplateStats:output_type -> db.v1.ListMobTemplateStatsResponse
-	80, // 110: db.v1.WorldEventConfigService.WorldEventConfigVersion:output_type -> db.v1.WorldEventConfigVersionResponse
-	82, // 111: db.v1.WorldEventConfigService.GetWorldEventConfig:output_type -> db.v1.GetWorldEventConfigResponse
-	84, // 112: db.v1.WorldEventConfigService.UpdateWorldEventProgress:output_type -> db.v1.UpdateWorldEventProgressResponse
-	74, // [74:113] is the sub-list for method output_type
-	35, // [35:74] is the sub-list for method input_type
+	95, // 68: db.v1.AccountService.ReportPresence:input_type -> db.v1.ReportPresenceRequest
+	72, // 69: db.v1.NpcConfigService.NpcConfigVersion:input_type -> db.v1.NpcConfigVersionRequest
+	74, // 70: db.v1.NpcConfigService.ListNpcDefinitions:input_type -> db.v1.ListNpcDefinitionsRequest
+	86, // 71: db.v1.NpcConfigService.ListMobTemplateStats:input_type -> db.v1.ListMobTemplateStatsRequest
+	79, // 72: db.v1.WorldEventConfigService.WorldEventConfigVersion:input_type -> db.v1.WorldEventConfigVersionRequest
+	81, // 73: db.v1.WorldEventConfigService.GetWorldEventConfig:input_type -> db.v1.GetWorldEventConfigRequest
+	83, // 74: db.v1.WorldEventConfigService.UpdateWorldEventProgress:input_type -> db.v1.UpdateWorldEventProgressRequest
+	4,  // 75: db.v1.AccountService.AccountLogin:output_type -> db.v1.AccountLoginResponse
+	7,  // 76: db.v1.AccountService.ListCharacters:output_type -> db.v1.ListCharactersResponse
+	12, // 77: db.v1.AccountService.LoadCharacter:output_type -> db.v1.LoadCharacterResponse
+	14, // 78: db.v1.AccountService.SaveCharacter:output_type -> db.v1.SaveCharacterResponse
+	16, // 79: db.v1.AccountService.QuoteKingdomCape:output_type -> db.v1.QuoteKingdomCapeResponse
+	18, // 80: db.v1.AccountService.PurchaseKingdomCape:output_type -> db.v1.PurchaseKingdomCapeResponse
+	20, // 81: db.v1.AccountService.CreateCharacter:output_type -> db.v1.CreateCharacterResponse
+	22, // 82: db.v1.AccountService.CreateArchCharacter:output_type -> db.v1.CreateArchCharacterResponse
+	24, // 83: db.v1.AccountService.DeleteCharacter:output_type -> db.v1.DeleteCharacterResponse
+	26, // 84: db.v1.AccountService.SetPin:output_type -> db.v1.SetPinResponse
+	28, // 85: db.v1.AccountService.VerifyPin:output_type -> db.v1.VerifyPinResponse
+	30, // 86: db.v1.AccountService.LoadCargo:output_type -> db.v1.LoadCargoResponse
+	32, // 87: db.v1.AccountService.SaveCargo:output_type -> db.v1.SaveCargoResponse
+	35, // 88: db.v1.AccountService.ListPendingDeliveries:output_type -> db.v1.ListPendingDeliveriesResponse
+	32, // 89: db.v1.AccountService.SaveCargoWithDeliveries:output_type -> db.v1.SaveCargoResponse
+	38, // 90: db.v1.AccountService.SetAccountBlocked:output_type -> db.v1.SetAccountBlockedResponse
+	40, // 91: db.v1.AccountService.RecordDuelResult:output_type -> db.v1.RecordDuelResultResponse
+	44, // 92: db.v1.AccountService.CreateGuild:output_type -> db.v1.CreateGuildResponse
+	46, // 93: db.v1.AccountService.SetGuildMember:output_type -> db.v1.SetGuildMemberResponse
+	46, // 94: db.v1.AccountService.LeaveGuild:output_type -> db.v1.SetGuildMemberResponse
+	49, // 95: db.v1.AccountService.PromoteGuildMember:output_type -> db.v1.PromoteGuildMemberResponse
+	46, // 96: db.v1.AccountService.TransferGuildLeader:output_type -> db.v1.SetGuildMemberResponse
+	52, // 97: db.v1.AccountService.SetGuildRelation:output_type -> db.v1.SetGuildRelationResponse
+	54, // 98: db.v1.AccountService.ListGuilds:output_type -> db.v1.ListGuildsResponse
+	56, // 99: db.v1.AccountService.ListGuildRelations:output_type -> db.v1.ListGuildRelationsResponse
+	59, // 100: db.v1.AccountService.LoadGuildZones:output_type -> db.v1.LoadGuildZonesResponse
+	61, // 101: db.v1.AccountService.SaveGuildZone:output_type -> db.v1.SaveGuildZoneResponse
+	64, // 102: db.v1.AccountService.LoadGuildTowerState:output_type -> db.v1.LoadGuildTowerStateResponse
+	66, // 103: db.v1.AccountService.SaveGuildTowerState:output_type -> db.v1.SaveGuildTowerStateResponse
+	69, // 104: db.v1.AccountService.LoadCastleQuestState:output_type -> db.v1.LoadCastleQuestStateResponse
+	71, // 105: db.v1.AccountService.SaveCastleQuestState:output_type -> db.v1.SaveCastleQuestStateResponse
+	92, // 106: db.v1.AccountService.LoadKefraState:output_type -> db.v1.LoadKefraStateResponse
+	94, // 107: db.v1.AccountService.SaveKefraState:output_type -> db.v1.SaveKefraStateResponse
+	96, // 108: db.v1.AccountService.ReportPresence:output_type -> db.v1.ReportPresenceResponse
+	73, // 109: db.v1.NpcConfigService.NpcConfigVersion:output_type -> db.v1.NpcConfigVersionResponse
+	75, // 110: db.v1.NpcConfigService.ListNpcDefinitions:output_type -> db.v1.ListNpcDefinitionsResponse
+	87, // 111: db.v1.NpcConfigService.ListMobTemplateStats:output_type -> db.v1.ListMobTemplateStatsResponse
+	80, // 112: db.v1.WorldEventConfigService.WorldEventConfigVersion:output_type -> db.v1.WorldEventConfigVersionResponse
+	82, // 113: db.v1.WorldEventConfigService.GetWorldEventConfig:output_type -> db.v1.GetWorldEventConfigResponse
+	84, // 114: db.v1.WorldEventConfigService.UpdateWorldEventProgress:output_type -> db.v1.UpdateWorldEventProgressResponse
+	75, // [75:115] is the sub-list for method output_type
+	35, // [35:75] is the sub-list for method input_type
 	35, // [35:35] is the sub-list for extension type_name
 	35, // [35:35] is the sub-list for extension extendee
 	0,  // [0:35] is the sub-list for field type_name
@@ -7161,7 +7269,7 @@ func file_api_db_v1_db_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_db_v1_db_proto_rawDesc), len(file_api_db_v1_db_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   92,
+			NumMessages:   94,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

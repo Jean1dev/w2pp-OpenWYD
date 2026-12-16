@@ -9513,6 +9513,102 @@ func (x *SearchAccountsResponse) GetAccounts() []*AccountSummary {
 	return nil
 }
 
+type GetServerStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetServerStatusRequest) Reset() {
+	*x = GetServerStatusRequest{}
+	mi := &file_api_web_v1_web_proto_msgTypes[132]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetServerStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetServerStatusRequest) ProtoMessage() {}
+
+func (x *GetServerStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_api_web_v1_web_proto_msgTypes[132]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetServerStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetServerStatusRequest) Descriptor() ([]byte, []int) {
+	return file_api_web_v1_web_proto_rawDescGZIP(), []int{132}
+}
+
+type GetServerStatusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Online        int32                  `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`                                      // players in play at the last report
+	PeakToday     int32                  `protobuf:"varint,2,opt,name=peak_today,json=peakToday,proto3" json:"peak_today,omitempty"`               // highest count today (America/Sao_Paulo day)
+	UpdatedAtUnix int64                  `protobuf:"varint,3,opt,name=updated_at_unix,json=updatedAtUnix,proto3" json:"updated_at_unix,omitempty"` // last report; 0 = never reported
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetServerStatusResponse) Reset() {
+	*x = GetServerStatusResponse{}
+	mi := &file_api_web_v1_web_proto_msgTypes[133]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetServerStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetServerStatusResponse) ProtoMessage() {}
+
+func (x *GetServerStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_api_web_v1_web_proto_msgTypes[133]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetServerStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetServerStatusResponse) Descriptor() ([]byte, []int) {
+	return file_api_web_v1_web_proto_rawDescGZIP(), []int{133}
+}
+
+func (x *GetServerStatusResponse) GetOnline() int32 {
+	if x != nil {
+		return x.Online
+	}
+	return 0
+}
+
+func (x *GetServerStatusResponse) GetPeakToday() int32 {
+	if x != nil {
+		return x.PeakToday
+	}
+	return 0
+}
+
+func (x *GetServerStatusResponse) GetUpdatedAtUnix() int64 {
+	if x != nil {
+		return x.UpdatedAtUnix
+	}
+	return 0
+}
+
 var File_api_web_v1_web_proto protoreflect.FileDescriptor
 
 const file_api_web_v1_web_proto_rawDesc = "" +
@@ -10229,7 +10325,13 @@ const file_api_web_v1_web_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\"y\n" +
 	"\x16SearchAccountsResponse\x12+\n" +
 	"\x06result\x18\x01 \x01(\x0e2\x13.web.v1.AdminResultR\x06result\x122\n" +
-	"\baccounts\x18\x02 \x03(\v2\x16.web.v1.AccountSummaryR\baccounts*|\n" +
+	"\baccounts\x18\x02 \x03(\v2\x16.web.v1.AccountSummaryR\baccounts\"\x18\n" +
+	"\x16GetServerStatusRequest\"x\n" +
+	"\x17GetServerStatusResponse\x12\x16\n" +
+	"\x06online\x18\x01 \x01(\x05R\x06online\x12\x1d\n" +
+	"\n" +
+	"peak_today\x18\x02 \x01(\x05R\tpeakToday\x12&\n" +
+	"\x0fupdated_at_unix\x18\x03 \x01(\x03R\rupdatedAtUnix*|\n" +
 	"\fCreateResult\x12\x1d\n" +
 	"\x19CREATE_RESULT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CREATE_RESULT_OK\x10\x01\x12\x1c\n" +
@@ -10367,7 +10469,9 @@ const file_api_web_v1_web_proto_rawDesc = "" +
 	"\x0fListTopupOrders\x12\x1e.web.v1.ListTopupOrdersRequest\x1a\x1f.web.v1.ListTopupOrdersResponse\x12L\n" +
 	"\rListTopBuyers\x12\x1c.web.v1.ListTopBuyersRequest\x1a\x1d.web.v1.ListTopBuyersResponse\x12R\n" +
 	"\x0fListDonateSpend\x12\x1e.web.v1.ListDonateSpendRequest\x1a\x1f.web.v1.ListDonateSpendResponse\x12O\n" +
-	"\x0eSearchAccounts\x12\x1d.web.v1.SearchAccountsRequest\x1a\x1e.web.v1.SearchAccountsResponseB3Z1github.com/jeanluca/w2pp-openwyd/api/web/v1;webv1b\x06proto3"
+	"\x0eSearchAccounts\x12\x1d.web.v1.SearchAccountsRequest\x1a\x1e.web.v1.SearchAccountsResponse2i\n" +
+	"\x13ServerStatusService\x12R\n" +
+	"\x0fGetServerStatus\x12\x1e.web.v1.GetServerStatusRequest\x1a\x1f.web.v1.GetServerStatusResponseB3Z1github.com/jeanluca/w2pp-openwyd/api/web/v1;webv1b\x06proto3"
 
 var (
 	file_api_web_v1_web_proto_rawDescOnce sync.Once
@@ -10382,7 +10486,7 @@ func file_api_web_v1_web_proto_rawDescGZIP() []byte {
 }
 
 var file_api_web_v1_web_proto_enumTypes = make([]protoimpl.EnumInfo, 12)
-var file_api_web_v1_web_proto_msgTypes = make([]protoimpl.MessageInfo, 132)
+var file_api_web_v1_web_proto_msgTypes = make([]protoimpl.MessageInfo, 134)
 var file_api_web_v1_web_proto_goTypes = []any{
 	(CreateResult)(0),                     // 0: web.v1.CreateResult
 	(ChangePasswordResult)(0),             // 1: web.v1.ChangePasswordResult
@@ -10528,6 +10632,8 @@ var file_api_web_v1_web_proto_goTypes = []any{
 	(*AccountSummary)(nil),                // 141: web.v1.AccountSummary
 	(*SearchAccountsRequest)(nil),         // 142: web.v1.SearchAccountsRequest
 	(*SearchAccountsResponse)(nil),        // 143: web.v1.SearchAccountsResponse
+	(*GetServerStatusRequest)(nil),        // 144: web.v1.GetServerStatusRequest
+	(*GetServerStatusResponse)(nil),       // 145: web.v1.GetServerStatusResponse
 }
 var file_api_web_v1_web_proto_depIdxs = []int32{
 	0,   // 0: web.v1.CreateAccountResponse.result:type_name -> web.v1.CreateResult
@@ -10677,63 +10783,65 @@ var file_api_web_v1_web_proto_depIdxs = []int32{
 	136, // 144: web.v1.DonateRevenueAdminService.ListTopBuyers:input_type -> web.v1.ListTopBuyersRequest
 	139, // 145: web.v1.DonateRevenueAdminService.ListDonateSpend:input_type -> web.v1.ListDonateSpendRequest
 	142, // 146: web.v1.DonateRevenueAdminService.SearchAccounts:input_type -> web.v1.SearchAccountsRequest
-	13,  // 147: web.v1.AccountWebService.CreateAccount:output_type -> web.v1.CreateAccountResponse
-	17,  // 148: web.v1.AccountWebService.VerifyCredentials:output_type -> web.v1.VerifyCredentialsResponse
-	19,  // 149: web.v1.AccountWebService.IssuePlayCode:output_type -> web.v1.IssuePlayCodeResponse
-	15,  // 150: web.v1.AccountWebService.ChangePassword:output_type -> web.v1.ChangePasswordResponse
-	22,  // 151: web.v1.RankingWebService.ListExpRanking:output_type -> web.v1.ListExpRankingResponse
-	25,  // 152: web.v1.RankingWebService.ListDuelRanking:output_type -> web.v1.ListDuelRankingResponse
-	28,  // 153: web.v1.CharacterWebService.ListMyCharacters:output_type -> web.v1.ListMyCharactersResponse
-	30,  // 154: web.v1.ItemCatalogService.ListItems:output_type -> web.v1.ListItemsResponse
-	35,  // 155: web.v1.NpcAdminService.ListNpcs:output_type -> web.v1.ListNpcsResponse
-	37,  // 156: web.v1.NpcAdminService.GetNpc:output_type -> web.v1.GetNpcResponse
-	39,  // 157: web.v1.NpcAdminService.UpsertNpc:output_type -> web.v1.UpsertNpcResponse
-	31,  // 158: web.v1.NpcAdminService.SetNpcVisibility:output_type -> web.v1.AdminAck
-	31,  // 159: web.v1.NpcAdminService.SetNpcShop:output_type -> web.v1.AdminAck
-	31,  // 160: web.v1.NpcAdminService.SetItemPrice:output_type -> web.v1.AdminAck
-	31,  // 161: web.v1.NpcAdminService.DeleteNpc:output_type -> web.v1.AdminAck
-	46,  // 162: web.v1.NpcAdminService.ListMerchantTemplates:output_type -> web.v1.ListMerchantTemplatesResponse
-	49,  // 163: web.v1.NpcAdminService.ListItemCatalog:output_type -> web.v1.ListItemCatalogResponse
-	53,  // 164: web.v1.NpcAdminService.ListDropItems:output_type -> web.v1.ListDropItemsResponse
-	57,  // 165: web.v1.NpcAdminService.ListMobDrops:output_type -> web.v1.ListMobDropsResponse
-	60,  // 166: web.v1.NpcAdminService.ListItemPrices:output_type -> web.v1.ListItemPricesResponse
-	63,  // 167: web.v1.NpcAdminService.ListMapZones:output_type -> web.v1.ListMapZonesResponse
-	66,  // 168: web.v1.MobTemplateAdminService.ListMobTemplates:output_type -> web.v1.ListMobTemplatesResponse
-	70,  // 169: web.v1.MobTemplateAdminService.GetMobTemplateStat:output_type -> web.v1.GetMobTemplateStatResponse
-	72,  // 170: web.v1.MobTemplateAdminService.UpsertMobTemplateStat:output_type -> web.v1.UpsertMobTemplateStatResponse
-	31,  // 171: web.v1.MobTemplateAdminService.SetMobTemplateEquip:output_type -> web.v1.AdminAck
-	31,  // 172: web.v1.MobTemplateAdminService.DeleteMobTemplateStat:output_type -> web.v1.AdminAck
-	76,  // 173: web.v1.AttributeMapAdminService.GetAttributeMapInfo:output_type -> web.v1.GetAttributeMapInfoResponse
-	83,  // 174: web.v1.AttributeMapAdminService.TransformAttributeMap:output_type -> web.v1.TransformAttributeMapResponse
-	86,  // 175: web.v1.DonateAdminService.ListShopItems:output_type -> web.v1.ListShopItemsResponse
-	88,  // 176: web.v1.DonateAdminService.UpsertShopItem:output_type -> web.v1.UpsertShopItemResponse
-	31,  // 177: web.v1.DonateAdminService.SetShopItemEnabled:output_type -> web.v1.AdminAck
-	31,  // 178: web.v1.DonateAdminService.DeleteShopItem:output_type -> web.v1.AdminAck
-	92,  // 179: web.v1.DonateAdminService.CreditDonateBalance:output_type -> web.v1.CreditDonateBalanceResponse
-	94,  // 180: web.v1.DonateShopService.ListShopItems:output_type -> web.v1.ListStoreItemsResponse
-	96,  // 181: web.v1.DonateShopService.GetBalance:output_type -> web.v1.GetBalanceResponse
-	98,  // 182: web.v1.DonateShopService.Buy:output_type -> web.v1.BuyResponse
-	101, // 183: web.v1.DailyRewardAdminService.ListRewardItems:output_type -> web.v1.ListRewardItemsResponse
-	103, // 184: web.v1.DailyRewardAdminService.UpsertRewardItem:output_type -> web.v1.UpsertRewardItemResponse
-	31,  // 185: web.v1.DailyRewardAdminService.SetRewardItemEnabled:output_type -> web.v1.AdminAck
-	31,  // 186: web.v1.DailyRewardAdminService.DeleteRewardItem:output_type -> web.v1.AdminAck
-	108, // 187: web.v1.WorldEventAdminService.GetWorldEventConfig:output_type -> web.v1.GetWorldEventConfigResponse
-	31,  // 188: web.v1.WorldEventAdminService.SetWorldEventConfig:output_type -> web.v1.AdminAck
-	111, // 189: web.v1.DailyRewardService.ListRewards:output_type -> web.v1.ListRewardsResponse
-	113, // 190: web.v1.DailyRewardService.GetClaimStatus:output_type -> web.v1.GetClaimStatusResponse
-	115, // 191: web.v1.DailyRewardService.Claim:output_type -> web.v1.ClaimResponse
-	117, // 192: web.v1.DonateTopupService.GetPayerProfile:output_type -> web.v1.GetPayerProfileResponse
-	119, // 193: web.v1.DonateTopupService.SavePayerProfile:output_type -> web.v1.SavePayerProfileResponse
-	121, // 194: web.v1.DonateTopupService.CreateTopupOrder:output_type -> web.v1.CreateTopupOrderResponse
-	123, // 195: web.v1.DonateTopupService.ConfirmTopupOrder:output_type -> web.v1.ConfirmTopupOrderResponse
-	125, // 196: web.v1.DonateTopupService.GetTopupOrder:output_type -> web.v1.GetTopupOrderResponse
-	131, // 197: web.v1.DonateRevenueAdminService.GetRevenueSummary:output_type -> web.v1.GetRevenueSummaryResponse
-	134, // 198: web.v1.DonateRevenueAdminService.ListTopupOrders:output_type -> web.v1.ListTopupOrdersResponse
-	137, // 199: web.v1.DonateRevenueAdminService.ListTopBuyers:output_type -> web.v1.ListTopBuyersResponse
-	140, // 200: web.v1.DonateRevenueAdminService.ListDonateSpend:output_type -> web.v1.ListDonateSpendResponse
-	143, // 201: web.v1.DonateRevenueAdminService.SearchAccounts:output_type -> web.v1.SearchAccountsResponse
-	147, // [147:202] is the sub-list for method output_type
-	92,  // [92:147] is the sub-list for method input_type
+	144, // 147: web.v1.ServerStatusService.GetServerStatus:input_type -> web.v1.GetServerStatusRequest
+	13,  // 148: web.v1.AccountWebService.CreateAccount:output_type -> web.v1.CreateAccountResponse
+	17,  // 149: web.v1.AccountWebService.VerifyCredentials:output_type -> web.v1.VerifyCredentialsResponse
+	19,  // 150: web.v1.AccountWebService.IssuePlayCode:output_type -> web.v1.IssuePlayCodeResponse
+	15,  // 151: web.v1.AccountWebService.ChangePassword:output_type -> web.v1.ChangePasswordResponse
+	22,  // 152: web.v1.RankingWebService.ListExpRanking:output_type -> web.v1.ListExpRankingResponse
+	25,  // 153: web.v1.RankingWebService.ListDuelRanking:output_type -> web.v1.ListDuelRankingResponse
+	28,  // 154: web.v1.CharacterWebService.ListMyCharacters:output_type -> web.v1.ListMyCharactersResponse
+	30,  // 155: web.v1.ItemCatalogService.ListItems:output_type -> web.v1.ListItemsResponse
+	35,  // 156: web.v1.NpcAdminService.ListNpcs:output_type -> web.v1.ListNpcsResponse
+	37,  // 157: web.v1.NpcAdminService.GetNpc:output_type -> web.v1.GetNpcResponse
+	39,  // 158: web.v1.NpcAdminService.UpsertNpc:output_type -> web.v1.UpsertNpcResponse
+	31,  // 159: web.v1.NpcAdminService.SetNpcVisibility:output_type -> web.v1.AdminAck
+	31,  // 160: web.v1.NpcAdminService.SetNpcShop:output_type -> web.v1.AdminAck
+	31,  // 161: web.v1.NpcAdminService.SetItemPrice:output_type -> web.v1.AdminAck
+	31,  // 162: web.v1.NpcAdminService.DeleteNpc:output_type -> web.v1.AdminAck
+	46,  // 163: web.v1.NpcAdminService.ListMerchantTemplates:output_type -> web.v1.ListMerchantTemplatesResponse
+	49,  // 164: web.v1.NpcAdminService.ListItemCatalog:output_type -> web.v1.ListItemCatalogResponse
+	53,  // 165: web.v1.NpcAdminService.ListDropItems:output_type -> web.v1.ListDropItemsResponse
+	57,  // 166: web.v1.NpcAdminService.ListMobDrops:output_type -> web.v1.ListMobDropsResponse
+	60,  // 167: web.v1.NpcAdminService.ListItemPrices:output_type -> web.v1.ListItemPricesResponse
+	63,  // 168: web.v1.NpcAdminService.ListMapZones:output_type -> web.v1.ListMapZonesResponse
+	66,  // 169: web.v1.MobTemplateAdminService.ListMobTemplates:output_type -> web.v1.ListMobTemplatesResponse
+	70,  // 170: web.v1.MobTemplateAdminService.GetMobTemplateStat:output_type -> web.v1.GetMobTemplateStatResponse
+	72,  // 171: web.v1.MobTemplateAdminService.UpsertMobTemplateStat:output_type -> web.v1.UpsertMobTemplateStatResponse
+	31,  // 172: web.v1.MobTemplateAdminService.SetMobTemplateEquip:output_type -> web.v1.AdminAck
+	31,  // 173: web.v1.MobTemplateAdminService.DeleteMobTemplateStat:output_type -> web.v1.AdminAck
+	76,  // 174: web.v1.AttributeMapAdminService.GetAttributeMapInfo:output_type -> web.v1.GetAttributeMapInfoResponse
+	83,  // 175: web.v1.AttributeMapAdminService.TransformAttributeMap:output_type -> web.v1.TransformAttributeMapResponse
+	86,  // 176: web.v1.DonateAdminService.ListShopItems:output_type -> web.v1.ListShopItemsResponse
+	88,  // 177: web.v1.DonateAdminService.UpsertShopItem:output_type -> web.v1.UpsertShopItemResponse
+	31,  // 178: web.v1.DonateAdminService.SetShopItemEnabled:output_type -> web.v1.AdminAck
+	31,  // 179: web.v1.DonateAdminService.DeleteShopItem:output_type -> web.v1.AdminAck
+	92,  // 180: web.v1.DonateAdminService.CreditDonateBalance:output_type -> web.v1.CreditDonateBalanceResponse
+	94,  // 181: web.v1.DonateShopService.ListShopItems:output_type -> web.v1.ListStoreItemsResponse
+	96,  // 182: web.v1.DonateShopService.GetBalance:output_type -> web.v1.GetBalanceResponse
+	98,  // 183: web.v1.DonateShopService.Buy:output_type -> web.v1.BuyResponse
+	101, // 184: web.v1.DailyRewardAdminService.ListRewardItems:output_type -> web.v1.ListRewardItemsResponse
+	103, // 185: web.v1.DailyRewardAdminService.UpsertRewardItem:output_type -> web.v1.UpsertRewardItemResponse
+	31,  // 186: web.v1.DailyRewardAdminService.SetRewardItemEnabled:output_type -> web.v1.AdminAck
+	31,  // 187: web.v1.DailyRewardAdminService.DeleteRewardItem:output_type -> web.v1.AdminAck
+	108, // 188: web.v1.WorldEventAdminService.GetWorldEventConfig:output_type -> web.v1.GetWorldEventConfigResponse
+	31,  // 189: web.v1.WorldEventAdminService.SetWorldEventConfig:output_type -> web.v1.AdminAck
+	111, // 190: web.v1.DailyRewardService.ListRewards:output_type -> web.v1.ListRewardsResponse
+	113, // 191: web.v1.DailyRewardService.GetClaimStatus:output_type -> web.v1.GetClaimStatusResponse
+	115, // 192: web.v1.DailyRewardService.Claim:output_type -> web.v1.ClaimResponse
+	117, // 193: web.v1.DonateTopupService.GetPayerProfile:output_type -> web.v1.GetPayerProfileResponse
+	119, // 194: web.v1.DonateTopupService.SavePayerProfile:output_type -> web.v1.SavePayerProfileResponse
+	121, // 195: web.v1.DonateTopupService.CreateTopupOrder:output_type -> web.v1.CreateTopupOrderResponse
+	123, // 196: web.v1.DonateTopupService.ConfirmTopupOrder:output_type -> web.v1.ConfirmTopupOrderResponse
+	125, // 197: web.v1.DonateTopupService.GetTopupOrder:output_type -> web.v1.GetTopupOrderResponse
+	131, // 198: web.v1.DonateRevenueAdminService.GetRevenueSummary:output_type -> web.v1.GetRevenueSummaryResponse
+	134, // 199: web.v1.DonateRevenueAdminService.ListTopupOrders:output_type -> web.v1.ListTopupOrdersResponse
+	137, // 200: web.v1.DonateRevenueAdminService.ListTopBuyers:output_type -> web.v1.ListTopBuyersResponse
+	140, // 201: web.v1.DonateRevenueAdminService.ListDonateSpend:output_type -> web.v1.ListDonateSpendResponse
+	143, // 202: web.v1.DonateRevenueAdminService.SearchAccounts:output_type -> web.v1.SearchAccountsResponse
+	145, // 203: web.v1.ServerStatusService.GetServerStatus:output_type -> web.v1.GetServerStatusResponse
+	148, // [148:204] is the sub-list for method output_type
+	92,  // [92:148] is the sub-list for method input_type
 	92,  // [92:92] is the sub-list for extension type_name
 	92,  // [92:92] is the sub-list for extension extendee
 	0,   // [0:92] is the sub-list for field type_name
@@ -10750,9 +10858,9 @@ func file_api_web_v1_web_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_web_v1_web_proto_rawDesc), len(file_api_web_v1_web_proto_rawDesc)),
 			NumEnums:      12,
-			NumMessages:   132,
+			NumMessages:   134,
 			NumExtensions: 0,
-			NumServices:   14,
+			NumServices:   15,
 		},
 		GoTypes:           file_api_web_v1_web_proto_goTypes,
 		DependencyIndexes: file_api_web_v1_web_proto_depIdxs,

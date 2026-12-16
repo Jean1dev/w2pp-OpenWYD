@@ -45,6 +45,7 @@ func (d *Dispatcher) Tick(w *world.World) {
 	// first, so it cannot live inside either sweep.
 	d.tickCount++
 	d.tickKefra(w)
+	d.tickPresence(w)
 	d.tickNightmare(w)
 	d.tickRuneQuest(w)
 	d.tickRuneQuestRooms(w)
