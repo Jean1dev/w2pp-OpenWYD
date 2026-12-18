@@ -287,3 +287,23 @@ func TestLockCastleGatesBootAndRelock(t *testing.T) {
 		t.Fatalf("after two minute passes state = %d, want locked", got)
 	}
 }
+
+// TestCastleQuestSpawnsBossOutsideRange: level 0 names the Zakum_Lord
+// (generator 4) as its boss while the mobs are 1562..1607. The boss outside the
+// range is spawned too, once even when Boss1 == Boss2, so the quest can be cleared.
+func TestCastleQuestSpawnsBossOutsideRange(t *testing.T) {
+	d, _, leader := mobKilledWorld(t)
+	w := world.New(world.Config{GridDim: 4096}, slog.New(slog.DiscardHandler), nil, d.Handle)
+	d.castleQuests = []content.CastleQuest{{MobInitial: 1, MobEnd: 1, Boss: [2]int{0, 0}, QuestTime: 300}}
+	w.RegisterGenerators([]*world.Generator{
+		{MaxNumMob: 2, SegX: [5]int16{2239}, SegY: [5]int16{1186}, LeaderTmpl: expMobTemplate(10, 0, 0)}, // boss
+		{MaxNumMob: 4, SegX: [5]int16{2254}, SegY: [5]int16{1264}, LeaderTmpl: expMobTemplate(10, 0, 0)}, // range
+	})
+	leader.ID = 1
+	d.openCastleQuest(w, nil, leader, 0)
+	byGen := map[int16]int{}
+	w.ForEachMob(func(_ int, e *world.Entity) { byGen[e.GenIndex]++ })
+	if byGen[0] != 2 || byGen[1] != 2 {
+		t.Fatalf("spawned per generator = %v, want 2 bosses (gen 0, once for Boss1 == Boss2) and 2 range mobs (gen 1)", byGen)
+	}
+}

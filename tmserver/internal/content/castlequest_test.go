@@ -11,7 +11,9 @@ func TestLoadCastleQuestsReal(t *testing.T) {
 		t.Fatalf("quests = %d, want 1", len(quests))
 	}
 	q := quests[0]
-	if q.MobInitial != 6058 || q.MobEnd != 6105 || q.Boss != [2]int{6105, 6105} {
+	// The castle blocks of NPCGener.txt (Zakum..Arqueiro_Zakum_) and the Zakum_Lord
+	// as boss; the shipped 6058..6105 pointed outside the castle.
+	if q.MobInitial != 1562 || q.MobEnd != 1607 || q.Boss != [2]int{4, 4} {
 		t.Fatalf("mob range/boss = %d..%d %v", q.MobInitial, q.MobEnd, q.Boss)
 	}
 	if len(q.Prize) != 1 || q.Prize[0].Index != 5338 || !q.PartyPrize || q.QuestTime != 300 {
