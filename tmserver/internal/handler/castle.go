@@ -161,6 +161,26 @@ func (d *Dispatcher) openCastleQuest(w *world.World, _ *world.Session, entrant *
 			}
 		}
 	}
+	// The boss generator may sit outside [MobInitial, MobEnd]: level 0 names the
+	// Zakum_Lord (generator 4) as Boss1/Boss2 while its mobs are 1562..1607. The
+	// cleanup above despawns everything in the castle and the Zakum_Lord never
+	// regenerates (MinuteGenerate -1), so without this the boss would never exist
+	// and the quest could only end on the timer. The legacy GenerateMob loop only
+	// covers the range (CCastleZakum.cpp:146-153): this is a deliberate divergence.
+	for i, gen := range q.Boss {
+		if gen >= q.MobInitial && gen <= q.MobEnd || i == 1 && gen == q.Boss[0] {
+			continue
+		}
+		if !castleGeneratorInside(w, gen) {
+			skipped++
+			continue
+		}
+		for range 2 {
+			if id := w.SpawnGeneratorLeader(gen); id >= 0 {
+				d.revealSpawned(w, []int{id})
+			}
+		}
+	}
 	if skipped > 0 {
 		d.log.Warn("castle quest generators outside the castle skipped",
 			"level", level, "mob_initial", q.MobInitial, "mob_end", q.MobEnd, "skipped", skipped)
@@ -180,11 +200,11 @@ func (d *Dispatcher) openCastleQuest(w *world.World, _ *world.Session, entrant *
 
 // castleGeneratorInside reports whether generator gen exists and spawns inside
 // castleQuestBox (the same first waypoint SpawnGeneratorLeader uses). The legacy
-// GenerateMob spawns whatever the CastleQuest.txt range names, but the shipped
-// level 0 (Mob_Initial 6058, Mob_End 6105, Boss 6105) points at the city
-// merchants of NPCGener.txt (6058..6098) and at generators that do not exist
-// (6099..6105). cleanupCastle only clears castleQuestBox, so a generator outside
-// it would leave duplicate NPCs in the cities until a restart (issue #557).
+// GenerateMob spawns whatever the CastleQuest.txt range names. The level 0 once
+// pointed at the city merchants of NPCGener.txt (6058..6098) and at generators
+// that do not exist (6099..6105); it now names the castle blocks 1562..1607.
+// cleanupCastle only clears castleQuestBox, so a generator outside it would
+// leave duplicate NPCs in the cities until a restart (issue #557).
 func castleGeneratorInside(w *world.World, gen int) bool {
 	g := w.GeneratorAt(gen)
 	if g == nil || g.LeaderTmpl == nil {
