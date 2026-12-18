@@ -109,6 +109,13 @@ var efName = map[string]uint8{
 	// Refine gates (_MSG_UseItem.cpp dust path): EF_NOSANC marks an item that can
 	// never be refined; the two incubation effects drive the mount-egg branch.
 	"EF_NOSANC": 126, "EF_INCUBATE": 78, "EF_INCUDELAY": 84,
+	// EF_KEYID (ItemEffect.h:96) is not a score stat either: a gate and its key both
+	// carry it, and only in the catalog (757 Portão_dos_2_Castelos, 751
+	// Emblema_do_Dragão, 451 Chave_da_Primeira_Porta…). Without it here every gate and
+	// every key read EF_KEYID 0: LockCastleGatesBoot found no Castle Zakum gate, the
+	// UpdateItem request never reached openCastleGate and the key was never asked for
+	// nor consumed (issue #561, the #542 bug class again).
+	"EF_KEYID": 39,
 }
 
 // BaseEffects returns item index → its score-relevant static effects, parsed from
