@@ -669,3 +669,37 @@ func TestLoadMaps(t *testing.T) {
 		t.Errorf("height map dim %d size %d", hm.Dim, len(hm.Data))
 	}
 }
+
+// TestBaseEffectsKeyID: the gates and their keys carry EF_KEYID only in the catalog
+// (ItemList.csv), so the parser must keep it. Dropping it is what left the Castle Zakum
+// gates unlocked, keyless and silent on the live server (issue #561).
+func TestBaseEffectsKeyID(t *testing.T) {
+	l, err := LoadItemList(release(t, "Common", "ItemList.csv"))
+	if err != nil {
+		t.Skipf("ItemList.csv unavailable: %v", err)
+	}
+	eff := l.BaseEffects()
+	for _, tc := range []struct {
+		idx  int
+		want int16
+	}{
+		{757, 10}, // Portão_dos_2_Castelos
+		{758, 11}, // Porta_do_Primeiro_Teste
+		{751, 10}, // Emblema_do_Dragão
+		{752, 11}, // Emblema_da_Fênix_LV1
+		{756, 14}, // Emblema_da_Fênix_LV4
+		{471, 9},  // Entrada_de_Guilda
+		{451, 2},  // Chave_da_Primeira_Porta
+	} {
+		var got int16
+		var found bool
+		for _, e := range eff[tc.idx] {
+			if e.Eff == 39 {
+				got, found = e.Val, true
+			}
+		}
+		if !found || got != tc.want {
+			t.Errorf("BaseEffects()[%d] EF_KEYID = %d (found=%v), want %d", tc.idx, got, found, tc.want)
+		}
+	}
+}
