@@ -11,6 +11,10 @@ import (
 
 var castleQuestBox = areaBox{2180, 1160, 2296, 1269}
 
+// castleNoticeBox is the SendNoticeArea box of CCastleZakum::MobKilled
+// (CCastleZakum.cpp:219), a little wider than castleQuestBox.
+var castleNoticeBox = areaBox{2176, 1160, 2300, 1276}
+
 // castleQuestRooms is CastleQuestPosition (CCastleZakum.cpp:46-63). The first
 // room keeps the legacy's reversed Y (1270 before 1246), so, like in CheckMove,
 // it never matches and the entrance hall behind the main gate stays open to
@@ -273,6 +277,14 @@ func (d *Dispatcher) castleBossKilled(w *world.World, reward, mob *world.Entity)
 	if mob.GenIndex != int16(q.Boss[0]) && mob.GenIndex != int16(q.Boss[1]) {
 		return
 	}
+	// SendNoticeArea is a SendClientMessage (a panel) to every player whose
+	// position is in the box (SendFunc.cpp:247-257).
+	msg := fmt.Sprintf(castleQuestKilled, reward.Name)
+	w.ForEachPlaying(-1, func(s *world.Session, e *world.Entity) {
+		if castleNoticeBox.contains(e.X, e.Y) {
+			d.sendClientMessage(w, s, msg)
+		}
+	})
 	d.events.castle.MarkClear()
 	d.rewardCastlePlayer(w, reward, q)
 	if q.PartyPrize {
@@ -328,14 +340,24 @@ func (d *Dispatcher) rewardCastlePlayer(w *world.World, e *world.Entity, q conte
 			d.sendSlot(w, s, world.ItemPlaceCarry, slot, it)
 		}
 	}
-	if idx := int(e.ClassMaster); idx < len(q.ExpPrize) {
+	if idx := int(e.ClassMaster); idx < len(q.ExpPrize) && q.ExpPrize[idx] != 0 {
 		if !archExpLocked(e) {
 			e.Exp += q.ExpPrize[idx]
 		}
+		if s != nil {
+			d.sendClientMessage(w, s, fmt.Sprintf(getExp, q.ExpPrize[idx]))
+		}
 	}
-	e.Coin += q.CoinPrize
-	if e.Coin > coinCap {
-		e.Coin = coinCap
+	// Like CCastleZakum.cpp:244-255: past the 2G cap the gold is not paid at all.
+	if q.CoinPrize != 0 {
+		if int64(e.Coin)+int64(q.CoinPrize) <= coinCap {
+			e.Coin += q.CoinPrize
+			if s != nil {
+				d.sendClientMessage(w, s, fmt.Sprintf(receiveGold, q.CoinPrize))
+			}
+		} else if s != nil {
+			d.sendClientMessage(w, s, cantGetMoreThan2G)
+		}
 	}
 	if s != nil {
 		d.sendScore(w, s, e)
