@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -305,5 +306,54 @@ func TestCastleQuestSpawnsBossOutsideRange(t *testing.T) {
 	w.ForEachMob(func(_ int, e *world.Entity) { byGen[e.GenIndex]++ })
 	if byGen[0] != 2 || byGen[1] != 2 {
 		t.Fatalf("spawned per generator = %v, want 2 bosses (gen 0, once for Boss1 == Boss2) and 2 range mobs (gen 1)", byGen)
+	}
+}
+
+// TestCastleBossKilledNoticesTheArea: CCastleZakum::MobKilled sends
+// _SN_CastleQuest_Killed with the killer's name to every player in
+// 2176,1160–2300,1276 (SendNoticeArea, CCastleZakum.cpp:218-219), and the
+// leader gets _NS_GETEXP and _DN_receive_D_gold for the level's prizes
+// (issue #564).
+func TestCastleBossKilledNoticesTheArea(t *testing.T) {
+	addr, d, w, _ := startKefraServer(t, newDB())
+	inside := enterWorld(t, addr)
+	defer inside.Close()
+	outside := enterWorld(t, addr)
+	defer outside.Close()
+	drainTexts(t, inside)
+	drainTexts(t, outside)
+
+	runInLoop(t, w, func() {
+		var players []*world.Entity
+		w.ForEachPlaying(-1, func(_ *world.Session, e *world.Entity) { players = append(players, e) })
+		if len(players) != 2 {
+			t.Errorf("playing = %d, want 2", len(players))
+			return
+		}
+		leader, far := players[0], players[1]
+		if leader.ID > far.ID {
+			leader, far = far, leader
+		}
+		leader.Name, leader.ClassMaster = "Heroi", 1
+		leader.X, leader.Y = 2300, 1276 // the box's inclusive corner
+		far.X, far.Y = 2301, 1276
+		d.castleQuests = []content.CastleQuest{{
+			Boss: [2]int{7, 7}, QuestTime: 300, CoinPrize: 50, ExpPrize: [6]int64{0, 100},
+		}}
+		d.events.castle.Open(0, 300)
+		d.castleBossKilled(w, leader, &world.Entity{GenIndex: 7})
+	})
+
+	_, got := drainTexts(t, inside)
+	want := []string{
+		"Heroi derrotou Boss da Quest 2 Castelos..",
+		"*** EXP + 100 ***",
+		"Voc\xea recebeu 50 Gold.",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("leader panels = %q, want %q", got, want)
+	}
+	if _, far := drainTexts(t, outside); len(far) != 0 {
+		t.Fatalf("player outside the box got %q, want nothing", far)
 	}
 }

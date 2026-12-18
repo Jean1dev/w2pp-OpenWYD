@@ -144,6 +144,11 @@ const (
 	// registered party members (CCastleZakum.cpp:115-124).
 	zakumQuestBy = "Agora %s e %d est\xe3o progredindo na quest." // _SD_Zakum_Quest_by_S_N (222)
 
+	// castleQuestKilled takes the killer's name (CCastleZakum.cpp:218).
+	castleQuestKilled = "%s derrotou Boss da Quest 2 Castelos.." // _SN_CastleQuest_Killed (163)
+	getExp            = "*** EXP + %d ***"                       // _NS_GETEXP (473)
+	receiveGold       = "Voc\xea recebeu %d Gold."               // _DN_receive_D_gold (294)
+
 	cantUseThatHere    = "N\xe3o est\xe1 dispon\xedvel nesta \xe1rea." // _NN_Cant_Use_That_Here (96)
 	onlyGuildMasterCan = "Uso restrito ao Mestre de Guilda."           // _NN_Only_Guild_Master_Can (144)
 	partyLeaderOnly    = "Uso restrito ao l\xedder do grupo."          // _NN_Party_Leader_Only (229)
